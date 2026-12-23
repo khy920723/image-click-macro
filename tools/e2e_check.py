@@ -64,7 +64,7 @@ def main():
     settings = {
         "region": [cx - 10, cy - 10, cw + 20, ch + 20],
         "interval_ms": 300, "gap_ms": int(os.environ.get("GAP", "30")), "hold_ms": int(os.environ.get("HOLD", "40")),
-        "move_wait_ms": int(os.environ.get("MOVE", "10")), "restore_cursor": True,
+        "move_wait_ms": int(os.environ.get("MOVE", "10")), "restore_cursor": True, "same_spot_clicks": int(os.environ.get("SAME", "1")),
         "images": [{"file": files["A"], "name": "주황 상자", "threshold": 0.9, "enabled": True},
                    {"file": files["B"], "name": "파란 원", "threshold": 0.9, "enabled": True}],
     }

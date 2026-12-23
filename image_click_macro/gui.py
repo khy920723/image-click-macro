@@ -16,7 +16,7 @@ from .hotkey import VK_F8, GlobalHotkey
 from .runner import Runner, Target
 
 APP_TITLE = "이미지 클릭 매크로"
-VERSION = "0.1.1"
+VERSION = "0.1.2"
 FONT = ("맑은 고딕", 9)
 
 
@@ -120,9 +120,14 @@ class App:
         for i, (lab, var) in enumerate(items):
             ttk.Label(f3, text=lab).grid(row=0, column=i * 2, sticky="e", padx=(4, 1))
             ttk.Entry(f3, textvariable=var, width=6).grid(row=0, column=i * 2 + 1, padx=(0, 4))
+        self.v_same = tk.StringVar(value=str(self.s.same_spot_clicks))
+        ttk.Label(f3, text="같은 자리 클릭 횟수").grid(row=1, column=0, columnspan=3, sticky="e", padx=(4, 1), pady=(4, 0))
+        ttk.Entry(f3, textvariable=self.v_same, width=6).grid(row=1, column=3, padx=(0, 4), pady=(4, 0))
+        ttk.Label(f3, text="(이미지가 그 자리에서 사라지면 다시 셈, 0 = 제한 없음)").grid(
+            row=1, column=4, columnspan=4, sticky="w", pady=(4, 0))
         self.v_restore = tk.BooleanVar(value=self.s.restore_cursor)
         ttk.Checkbutton(f3, text="한 바퀴 클릭이 끝나면 마우스를 원래 자리로",
-                        variable=self.v_restore).grid(row=1, column=0, columnspan=8, sticky="w", pady=(4, 0))
+                        variable=self.v_restore).grid(row=2, column=0, columnspan=8, sticky="w", pady=(4, 0))
 
         # 시작/멈춤
         f4 = ttk.Frame(main)
@@ -350,17 +355,19 @@ class App:
         try:
             region = [int(v.get()) for v in self.v_region]
             nums = [int(v.get()) for v in (self.v_interval, self.v_gap, self.v_hold, self.v_move)]
+            same = int(self.v_same.get())
         except ValueError:
             if not quiet:
                 messagebox.showerror(APP_TITLE, "영역과 클릭 설정에는 숫자만 넣어 주세요.")
             return False
-        if any(n < 0 for n in nums) or region[2] <= 0 or region[3] <= 0:
+        if any(n < 0 for n in nums) or same < 0 or region[2] <= 0 or region[3] <= 0:
             if not quiet:
                 messagebox.showerror(APP_TITLE, "영역 너비·높이는 1 이상, 시간은 0 이상이어야 합니다.")
             return False
         self.s.region = region
         self.s.interval_ms, self.s.gap_ms, self.s.hold_ms, self.s.move_wait_ms = nums
         self.s.restore_cursor = bool(self.v_restore.get())
+        self.s.same_spot_clicks = same
         config.save(self.s)
         return True
 
@@ -422,7 +429,8 @@ class App:
         self.runner = Runner(s.region, targets, s.interval_ms, s.gap_ms, s.hold_ms, s.move_wait_ms,
                              s.restore_cursor,
                              on_round=lambda r: self.q.put(("round", r)),
-                             on_end=lambda r: self.q.put(("end", r)))
+                             on_end=lambda r: self.q.put(("end", r)),
+                             same_spot_clicks=s.same_spot_clicks)
         self.btn.configure(text="멈춤 (F8)")
         self.v_status.set("실행 중…")
         self.log(f"시작: 이미지 {len(targets)}장, 영역 {s.region}")
@@ -452,7 +460,7 @@ class App:
         for i, e in enumerate(self.s.images):
             if e.enabled and self.tree.exists(str(i)):
                 self.tree.set(str(i), "last", str(r.names.get(e.name, 0)))
-        if r.found:
+        if r.clicked:
             self.log(f"{r.round_no}바퀴: 발견 {r.found}, 클릭 {r.clicked}")
 
     def _on_end(self, runner) -> None:

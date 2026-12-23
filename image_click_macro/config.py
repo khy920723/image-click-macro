@@ -38,6 +38,7 @@ class Settings:
     hold_ms: int = 30          # 단추를 누르고 있는 시간
     move_wait_ms: int = 5      # 마우스를 옮긴 뒤 누르기까지
     restore_cursor: bool = True
+    same_spot_clicks: int = 1  # 같은 자리에 이미지가 계속 보일 때 누르는 횟수(0 = 제한 없음)
     images: list = field(default_factory=list)   # ImageEntry 목록
 
     def entries(self) -> list[ImageEntry]:
