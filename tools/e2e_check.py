@@ -66,7 +66,8 @@ def main():
         "interval_ms": 300, "gap_ms": int(os.environ.get("GAP", "30")), "hold_ms": int(os.environ.get("HOLD", "40")),
         "move_wait_ms": int(os.environ.get("MOVE", "10")), "restore_cursor": True, "same_spot_clicks": int(os.environ.get("SAME", "1")),
         "images": [{"file": files["A"], "name": "주황 상자", "threshold": 0.9, "enabled": True},
-                   {"file": files["B"], "name": "파란 원", "threshold": 0.9, "enabled": True}],
+                   {"file": files["B"], "name": "파란 원", "threshold": 0.9, "enabled": True,
+                    "action": "stop" if os.environ.get("STOP_B") == "1" else "click"}],
     }
     json.dump(settings, open(os.path.join(DATA, "settings.json"), "w", encoding="utf-8"), ensure_ascii=False)
 
@@ -79,8 +80,8 @@ def main():
     press_f8()
     time.sleep(1.0)
     alive = macro.poll() is None
-    macro.terminate()
-    target.terminate()
+    subprocess.run(["taskkill", "/F", "/T", "/PID", str(macro.pid)], capture_output=True)
+    subprocess.run(["taskkill", "/F", "/T", "/PID", str(target.pid)], capture_output=True)
     time.sleep(0.5)
 
     rows = [l.split() for l in open(os.path.join(CHECK, "target_clicks.log"), encoding="utf-8")]

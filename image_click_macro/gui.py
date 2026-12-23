@@ -16,7 +16,7 @@ from .hotkey import VK_F8, GlobalHotkey
 from .runner import Runner, Target
 
 APP_TITLE = "이미지 클릭 매크로"
-VERSION = "0.1.2"
+VERSION = "0.1.3"
 FONT = ("맑은 고딕", 9)
 
 
@@ -77,9 +77,9 @@ class App:
         f2.pack(fill="both", expand=True, **pad)
         top = ttk.Frame(f2)
         top.pack(fill="both", expand=True)
-        cols = ("use", "name", "size", "thr", "last")
+        cols = ("use", "act", "name", "size", "thr", "last")
         self.tree = ttk.Treeview(top, columns=cols, show="headings", height=6, selectmode="browse")
-        for c, t, w in zip(cols, ["사용", "이름", "크기", "일치 기준", "발견"], [40, 170, 70, 70, 50]):
+        for c, t, w in zip(cols, ["사용", "동작", "이름", "크기", "일치 기준", "발견"], [40, 50, 140, 70, 70, 50]):
             self.tree.heading(c, text=t)
             self.tree.column(c, width=w, anchor="center" if c != "name" else "w", stretch=(c == "name"))
         self.tree.pack(side="left", fill="both", expand=True)
@@ -96,6 +96,7 @@ class App:
         ttk.Button(b2, text="파일에서 추가", command=self.add_files).pack(side="left", padx=2)
         ttk.Button(b2, text="화면에서 잘라 추가", command=lambda: self.pick_area("crop")).pack(side="left", padx=2)
         ttk.Button(b2, text="사용 켜기/끄기", command=self.toggle_use).pack(side="left", padx=2)
+        ttk.Button(b2, text="클릭/멈춤 바꾸기", command=self.toggle_action).pack(side="left", padx=2)
         ttk.Button(b2, text="삭제", command=self.delete_image).pack(side="left", padx=2)
         b3 = ttk.Frame(f2)
         b3.pack(fill="x", pady=(4, 0))
@@ -281,7 +282,7 @@ class App:
             except Exception:
                 size = "파일 없음"
             self.tree.insert("", "end", iid=str(i),
-                             values=("✔" if e.enabled else "", e.name, size, f"{round(e.threshold * 100)}%", ""))
+                             values=("✔" if e.enabled else "", self.act_text(e), e.name, size, f"{round(e.threshold * 100)}%", ""))
         if select is not None and 0 <= select < len(self.s.images):
             self.tree.selection_set(str(select))
             self.tree.see(str(select))
@@ -333,6 +334,21 @@ class App:
         config.save(self.s)
         self.tree.set(str(i), "use", "✔" if e.enabled else "")
 
+    @staticmethod
+    def act_text(e) -> str:
+        return "멈춤" if e.action == "stop" else "클릭"
+
+    def toggle_action(self) -> None:
+        """클릭 이미지 ↔ 멈춤 이미지(찾으면 매크로를 멈춤)."""
+        i = self.selected()
+        if i is None or self.runner:
+            return
+        e = self.s.images[i]
+        e.action = "click" if e.action == "stop" else "stop"
+        config.save(self.s)
+        self.tree.set(str(i), "act", self.act_text(e))
+        self.log(f"'{e.name}' → {'찾으면 매크로를 멈춤' if e.action == 'stop' else '찾으면 클릭'}")
+
     def delete_image(self) -> None:
         i = self.selected()
         if i is None or self.runner:
@@ -377,7 +393,7 @@ class App:
             if not e.enabled:
                 continue
             try:
-                out.append(Target(e.name, self.image_of(e), e.threshold))
+                out.append(Target(e.name, self.image_of(e), e.threshold, e.action))
             except Exception as ex:
                 self.log(f"'{e.name}' 을(를) 읽지 못해 건너뜀: {ex}")
         return out
@@ -471,6 +487,9 @@ class App:
         self.v_status.set("멈춤")
         if runner.error:
             self.log(f"오류로 멈춤: {runner.error}")
+        elif runner.stop_reason:
+            self.v_status.set(f"멈춤 ('{runner.stop_reason}' 발견)")
+            self.log(f"멈춤 이미지 '{runner.stop_reason}' 을(를) 찾아 멈췄습니다.")
         else:
             self.log("멈춤")
         self.root.deiconify()

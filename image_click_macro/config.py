@@ -28,6 +28,7 @@ class ImageEntry:
     name: str
     threshold: float = 0.90   # 0~1
     enabled: bool = True
+    action: str = "click"     # click: 찾으면 클릭 / stop: 찾으면 매크로를 멈춤(클릭하지 않음)
 
 
 @dataclass
