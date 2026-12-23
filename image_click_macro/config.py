@@ -39,6 +39,7 @@ class ImageEntry:
 @dataclass
 class Settings:
     region: list = field(default_factory=lambda: [0, 0, 0, 0])   # x, y, w, h (0이면 전체 화면)
+    speed_preset: str = "custom"   # custom(직접 입력) / light / balanced / fast — PRESETS 참고
     interval_ms: int = 30      # 한 바퀴 살핀 뒤 다음 살피기까지
     gap_ms: int = 10           # 클릭과 클릭 사이
     hold_ms: int = 30          # 단추를 누르고 있는 시간
@@ -76,7 +77,28 @@ def load() -> Settings:
         except Exception:
             logging.exception("설정 파일을 읽지 못해 기본값으로 시작")
             s = Settings()
+    if s.speed_preset not in PRESETS:
+        s.speed_preset = "custom"
+    apply_preset(s)
     return s
+
+
+# 고정 세팅(속도). 실측: tools/bench_speed.py, 12 논리 코어 PC, 범위 590×305, 이미지 4개, 2026-12-23.
+#   간격 150ms → 초당 5.8번 살핌, CPU 한 코어의 10%(전체 0.9%), 나타난 뒤 알아채기까지 최대 약 0.17초
+#   간격  30ms → 초당 18번,      CPU 한 코어의 39%(전체 3.2%), 최대 약 0.05초
+#   간격   0ms → 초당 29번,      CPU 한 코어의 65%(전체 5.4%), 최대 약 0.035초
+# 누르고 있는 시간(hold)은 게임이 클릭을 놓치지 않게 세 세팅 모두 30ms 이상으로 둔다.
+PRESETS: dict[str, dict] = {
+    "light":    {"interval_ms": 150, "gap_ms": 20, "hold_ms": 40, "move_wait_ms": 10},
+    "balanced": {"interval_ms": 30, "gap_ms": 10, "hold_ms": 30, "move_wait_ms": 5},
+    "fast":     {"interval_ms": 0, "gap_ms": 5, "hold_ms": 30, "move_wait_ms": 3},
+}
+
+
+def apply_preset(s: "Settings") -> None:
+    """고정 세팅을 골랐으면 그 값으로 맞춘다(직접 입력이면 그대로)."""
+    for k, v in PRESETS.get(s.speed_preset, {}).items():
+        setattr(s, k, v)
 
 
 def save(s: Settings) -> None:

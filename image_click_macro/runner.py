@@ -182,6 +182,7 @@ class Runner:
     def _run(self) -> None:
         rx, ry = self.region[0], self.region[1]
         round_no = 0
+        t_begin = time.perf_counter()
         try:
             with core.screen_grabber() as sct:
                 while not self.stop_event.is_set():
@@ -251,5 +252,7 @@ class Runner:
             logging.exception("감시 중 오류")
             self.error = str(e)
         finally:
+            el = time.perf_counter() - t_begin
+            logging.info("감시 끝: %d바퀴, %.1f초 (초당 %.1f바퀴)", round_no, el, round_no / el if el > 0 else 0)
             if self.on_end:
                 self.on_end(self)

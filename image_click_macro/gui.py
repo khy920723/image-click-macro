@@ -16,7 +16,7 @@ from .hotkey import VK_F8, GlobalHotkey
 from .runner import Runner, Target
 
 APP_TITLE = "이미지 클릭 매크로"
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 FONT = ("맑은 고딕", 9)
 
 
@@ -189,8 +189,13 @@ class App:
         self.v_hold = tk.StringVar(value=str(self.s.hold_ms))
         self.v_move = tk.StringVar(value=str(self.s.move_wait_ms))
         self.v_restore = tk.BooleanVar(value=self.s.restore_cursor)
-        b = ttk.Button(f3, text="고급 설정…", command=self.open_advanced)
-        b.pack(side="right", anchor="n")
+        self.v_preset = tk.StringVar(value=self.s.speed_preset)
+        rb = ttk.Frame(f3)
+        rb.pack(side="right", anchor="n")
+        b = ttk.Button(rb, text="고급 설정…", command=self.open_advanced)
+        b.pack(anchor="e")
+        self.v_speed_label = tk.StringVar(value=self._speed_label())
+        ttk.Label(rb, textvariable=self.v_speed_label, style="Hint.TLabel").pack(anchor="e", pady=(2, 0))
         Tip(b, "누르는 속도와 마우스 동작을 바꿉니다. 보통은 그대로 두면 됩니다.")
 
         # 기록
@@ -199,6 +204,11 @@ class App:
         self.logbox = tk.Text(self.f_log, height=4, state="disabled", wrap="none", bg="#fafafa", relief="flat")
         self.logbox.pack(fill="both", expand=True)
         self._update_sel_buttons()
+
+    SPEED_NAMES = {"custom": "직접 입력", "light": "가벼움", "balanced": "균형", "fast": "빠름"}
+
+    def _speed_label(self) -> str:
+        return f"속도: {self.SPEED_NAMES.get(self.s.speed_preset, '직접 입력')}"
 
     def open_advanced(self) -> None:
         if self.runner:
@@ -210,41 +220,71 @@ class App:
         frm = ttk.Frame(dlg, padding=10)
         frm.pack(fill="both", expand=True)
         old = [v.get() for v in (self.v_interval, self.v_gap, self.v_hold, self.v_move)] + [self.v_restore.get()]
+        old_preset = self.v_preset.get()
+        # 세팅 고르기
+        pf = ttk.LabelFrame(frm, text=" 세팅 고르기 ", padding=6)
+        pf.grid(row=0, column=0, columnspan=4, sticky="ew", pady=(0, 8))
+        presets = [("custom", "직접 입력", "아래 값을 내가 정합니다."),
+                   ("light", "가벼움", "반응은 느리지만 컴퓨터를 가장 적게 씁니다. 1초에 약 6번 살핌, 알아채기까지 최대 약 0.2초"),
+                   ("balanced", "균형", "반응과 컴퓨터 사용의 균형. 1초에 약 18번 살핌, 최대 약 0.05초"),
+                   ("fast", "빠름", "반응이 가장 빠르지만 컴퓨터를 가장 많이 씁니다. 1초에 약 29번 살핌, 최대 약 0.035초")]
+        for r, (key, name, desc) in enumerate(presets):
+            ttk.Radiobutton(pf, text=name, value=key, variable=self.v_preset).grid(row=r, column=0, sticky="w", pady=1)
+            ttk.Label(pf, text=desc, style="Hint.TLabel").grid(row=r, column=1, sticky="w", padx=(8, 0))
+        entries = []
         items = [("화면을 다시 살피는 간격", self.v_interval, "한 바퀴 다 누른 뒤 다음에 화면을 볼 때까지"),
                  ("누르기와 누르기 사이", self.v_gap, "한 곳을 누르고 다음 곳을 누르기까지"),
                  ("버튼을 누르고 있는 시간", self.v_hold, "눌렀다 떼기까지. 클릭이 씹히면 늘리세요"),
                  ("마우스를 옮긴 뒤 기다림", self.v_move, "마우스를 옮기고 누르기 전까지")]
-        for r, (lab, var, hint) in enumerate(items):
+        for r, (lab, var, hint) in enumerate(items, start=1):
             ttk.Label(frm, text=lab).grid(row=r, column=0, sticky="e", pady=3)
-            ttk.Entry(frm, textvariable=var, width=6).grid(row=r, column=1, padx=(6, 2), pady=3)
+            en = ttk.Entry(frm, textvariable=var, width=6)
+            en.grid(row=r, column=1, padx=(6, 2), pady=3)
+            entries.append(en)
             ttk.Label(frm, text="ms").grid(row=r, column=2, sticky="w")
             ttk.Label(frm, text=hint, style="Hint.TLabel").grid(row=r, column=3, sticky="w", padx=(8, 0))
         ttk.Checkbutton(frm, text="누른 뒤 마우스를 원래 자리로 돌려놓기", variable=self.v_restore).grid(
-            row=4, column=0, columnspan=4, sticky="w", pady=(6, 0))
-        ttk.Label(frm, text="1000ms = 1초. 숫자가 작을수록 빨리 누릅니다.", style="Hint.TLabel").grid(
-            row=5, column=0, columnspan=4, sticky="w", pady=(2, 0))
+            row=5, column=0, columnspan=4, sticky="w", pady=(6, 0))
+        ttk.Label(frm, text="1000ms = 1초. 숫자가 작을수록 빨리 누르지만 컴퓨터를 더 씁니다. "
+                            "고정 세팅을 고르면 값이 채워지고 잠깁니다.", style="Hint.TLabel").grid(
+            row=6, column=0, columnspan=4, sticky="w", pady=(2, 0))
         bf = ttk.Frame(frm)
-        bf.grid(row=6, column=0, columnspan=4, sticky="e", pady=(10, 0))
+        bf.grid(row=7, column=0, columnspan=4, sticky="e", pady=(10, 0))
+
+        def on_preset(*_):
+            key = self.v_preset.get()
+            vals = config.PRESETS.get(key)
+            if vals:
+                for v, k in zip((self.v_interval, self.v_gap, self.v_hold, self.v_move),
+                                ("interval_ms", "gap_ms", "hold_ms", "move_wait_ms")):
+                    v.set(str(vals[k]))
+            for en in entries:
+                en.configure(state="normal" if key == "custom" else "disabled")
+        trace_id = self.v_preset.trace_add("write", on_preset)
+        on_preset()
 
         def ok():
             if self.save_form():
-                self.log(f"고급 설정 저장: 살피는 간격 {self.s.interval_ms}, 사이 {self.s.gap_ms}, "
-                         f"누름 {self.s.hold_ms}, 옮긴 뒤 {self.s.move_wait_ms} (ms)")
+                self.log(f"고급 설정 저장: {self._speed_label()} (살피는 간격 {self.s.interval_ms}, 사이 {self.s.gap_ms}, "
+                         f"누름 {self.s.hold_ms}, 옮긴 뒤 {self.s.move_wait_ms} ms)")
                 close()
 
         def cancel():
+            self.v_preset.set(old_preset)
             for v, o in zip((self.v_interval, self.v_gap, self.v_hold, self.v_move, self.v_restore), old):
                 v.set(o)
             close()
 
         def defaults():
             d = config.Settings()
+            self.v_preset.set("custom")
             for v, o in zip((self.v_interval, self.v_gap, self.v_hold, self.v_move),
                             (d.interval_ms, d.gap_ms, d.hold_ms, d.move_wait_ms)):
                 v.set(str(o))
             self.v_restore.set(d.restore_cursor)
 
         def close():
+            self.v_preset.trace_remove("write", trace_id)
             dlg.grab_release()
             dlg.destroy()
 
@@ -740,6 +780,9 @@ class App:
         self.s.region = region
         self.s.interval_ms, self.s.gap_ms, self.s.hold_ms, self.s.move_wait_ms = nums
         self.s.restore_cursor = bool(self.v_restore.get())
+        self.s.speed_preset = self.v_preset.get()
+        config.apply_preset(self.s)
+        self.v_speed_label.set(self._speed_label())
         config.save(self.s)
         return True
 

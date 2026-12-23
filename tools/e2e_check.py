@@ -65,6 +65,7 @@ def main():
         "region": [cx - 10, cy - 10, cw + 20, ch + 20],
         "interval_ms": 300, "gap_ms": int(os.environ.get("GAP", "30")), "hold_ms": int(os.environ.get("HOLD", "40")),
         "move_wait_ms": int(os.environ.get("MOVE", "10")), "restore_cursor": True,
+        "speed_preset": os.environ.get("PRESET", "custom"),
         "images": [{"file": files["A"], "name": "주황 상자", "threshold": 0.9, "enabled": True,
                     "same_spot_clicks": int(os.environ.get("SAME", "1")),
                     "fixed_mode": os.environ.get("FIX_A", "off"), "fixed_seconds": float(os.environ.get("FIX_SEC", "1")),
@@ -79,9 +80,19 @@ def main():
     env = dict(os.environ, LOCALAPPDATA=APPDATA)
     macro = subprocess.Popen(cmd, env=env)
     time.sleep(float(os.environ.get("BOOT_SEC", "4")))
+    def cpu_sec():
+        import ctypes.wintypes as wt
+        k32 = ctypes.windll.kernel32
+        h = k32.OpenProcess(0x1000, False, macro.pid)   # PROCESS_QUERY_LIMITED_INFORMATION
+        c, e, kt, ut = wt.FILETIME(), wt.FILETIME(), wt.FILETIME(), wt.FILETIME()
+        k32.GetProcessTimes(h, ctypes.byref(c), ctypes.byref(e), ctypes.byref(kt), ctypes.byref(ut))
+        k32.CloseHandle(h)
+        return sum((f.dwHighDateTime << 32 | f.dwLowDateTime) for f in (kt, ut)) / 1e7
     t_start = time.perf_counter()
+    cpu0 = cpu_sec()
     press_f8()
     time.sleep(RUN_SEC)
+    cpu1, t_end = cpu_sec(), time.perf_counter()
     press_f8()
     time.sleep(1.0)
     alive = macro.poll() is None
@@ -100,6 +111,7 @@ def main():
     in_round_gaps = [g for i, g in enumerate(gaps) if (i + 1) % 9 != 0]
     print(json.dumps({
         "macro_alive_until_end": alive,
+        "cpu_one_core_pct": round((cpu1 - cpu0) / (t_end - t_start) * 100, 1),
         "down": len(downs), "up": len(ups), "missed_marks": seq.count(-1),
         "rounds_full": len(full), "rounds_partial": len(rounds) - len(full),
         "order_ok": ok_order, "first_round": rounds[0] if rounds else None,
