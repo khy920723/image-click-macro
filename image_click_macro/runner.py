@@ -17,6 +17,7 @@ class Target:
     image: np.ndarray
     threshold: float
     action: str = "click"   # click / stop
+    same_spot_clicks: int = 1   # 한 자리에 계속 보일 때 누르는 횟수(0 = 제한 없음)
 
 
 @dataclass
@@ -30,8 +31,7 @@ class RoundResult:
 
 class Runner:
     def __init__(self, region, targets: list[Target], interval_ms: int, gap_ms: int,
-                 hold_ms: int, move_wait_ms: int, restore_cursor: bool, on_round=None, on_end=None,
-                 same_spot_clicks: int = 1):
+                 hold_ms: int, move_wait_ms: int, restore_cursor: bool, on_round=None, on_end=None):
         self.region = tuple(int(v) for v in region)
         self.targets = targets
         self.interval = max(0, interval_ms) / 1000
@@ -39,10 +39,9 @@ class Runner:
         self.hold_ms = max(1, hold_ms)
         self.move_wait_ms = max(0, move_wait_ms)
         self.restore_cursor = restore_cursor
-        # 같은 자리 클릭 횟수: 이미지가 한 자리에 계속 보이는 동안 그 자리를 누르는 최대 횟수(0이면 제한 없음).
-        # 그 자리에서 이미지가 한 번 사라지면 기록을 지워, 다시 나타나면 새로 누른다.
-        self.same_spot_clicks = max(0, int(same_spot_clicks))
-        self.spots: list[list[int]] = []   # [cx, cy, w, h, 누른 횟수]
+        # 같은 자리 클릭 횟수(이미지마다): 그 이미지가 한 자리에 계속 보이는 동안 그 자리를 누르는 최대 횟수.
+        # 0이면 제한 없음. 그 자리에서 이미지가 한 번 사라지면 기록을 지워, 다시 나타나면 새로 누른다.
+        self.spots: list[list[int]] = []   # [cx, cy, w, h, 누른 횟수, 이미지 번호]
         self.on_round = on_round
         self.on_end = on_end
         self.stop_event = threading.Event()
@@ -78,21 +77,24 @@ class Runner:
 
     def _filter_spots(self, hits: list[core.Hit]) -> list[core.Hit]:
         """같은 자리 클릭 횟수를 채운 자리는 빼고 누를 것만 돌려준다. 이번에 안 보인 자리는 기록에서 지운다."""
-        if self.same_spot_clicks == 0:
-            return hits
         kept: list[list[int]] = []
         todo: list[core.Hit] = []
         for h in hits:
+            limit = max(0, int(self.targets[h.index].same_spot_clicks))
+            if limit == 0:
+                todo.append(h)
+                continue
             spot = None
             for sp in self.spots:
-                if abs(sp[0] - h.cx) <= max(sp[2], h.w) // 2 and abs(sp[1] - h.cy) <= max(sp[3], h.h) // 2:
+                if sp[5] == h.index and abs(sp[0] - h.cx) <= max(sp[2], h.w) // 2 \
+                        and abs(sp[1] - h.cy) <= max(sp[3], h.h) // 2:
                     spot = sp
                     break
             if spot is None:
-                spot = [h.cx, h.cy, h.w, h.h, 0]
+                spot = [h.cx, h.cy, h.w, h.h, 0, h.index]
             else:
                 self.spots.remove(spot)
-            if spot[4] < self.same_spot_clicks:
+            if spot[4] < limit:
                 spot[4] += 1
                 todo.append(h)
             kept.append(spot)

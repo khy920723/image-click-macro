@@ -64,10 +64,12 @@ def main():
     settings = {
         "region": [cx - 10, cy - 10, cw + 20, ch + 20],
         "interval_ms": 300, "gap_ms": int(os.environ.get("GAP", "30")), "hold_ms": int(os.environ.get("HOLD", "40")),
-        "move_wait_ms": int(os.environ.get("MOVE", "10")), "restore_cursor": True, "same_spot_clicks": int(os.environ.get("SAME", "1")),
-        "images": [{"file": files["A"], "name": "주황 상자", "threshold": 0.9, "enabled": True},
+        "move_wait_ms": int(os.environ.get("MOVE", "10")), "restore_cursor": True,
+        "images": [{"file": files["A"], "name": "주황 상자", "threshold": 0.9, "enabled": True,
+                    "same_spot_clicks": int(os.environ.get("SAME", "1"))},
                    {"file": files["B"], "name": "파란 원", "threshold": 0.9, "enabled": True,
-                    "action": "stop" if os.environ.get("STOP_B") == "1" else "click"}],
+                    "action": "stop" if os.environ.get("STOP_B") == "1" else "click",
+                    "same_spot_clicks": int(os.environ.get("SAME_B", os.environ.get("SAME", "1")))}],
     }
     json.dump(settings, open(os.path.join(DATA, "settings.json"), "w", encoding="utf-8"), ensure_ascii=False)
 

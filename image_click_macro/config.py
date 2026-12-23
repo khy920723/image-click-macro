@@ -29,6 +29,7 @@ class ImageEntry:
     threshold: float = 0.90   # 0~1
     enabled: bool = True
     action: str = "click"     # click: 찾으면 클릭 / stop: 찾으면 매크로를 멈춤(클릭하지 않음)
+    same_spot_clicks: int = 1 # 이 이미지가 한 자리에 계속 보일 때 그 자리를 누르는 횟수(0 = 제한 없음)
 
 
 @dataclass
@@ -39,7 +40,7 @@ class Settings:
     hold_ms: int = 30          # 단추를 누르고 있는 시간
     move_wait_ms: int = 5      # 마우스를 옮긴 뒤 누르기까지
     restore_cursor: bool = True
-    same_spot_clicks: int = 1  # 같은 자리에 이미지가 계속 보일 때 누르는 횟수(0 = 제한 없음)
+    same_spot_clicks: int = 1  # (v0.1.2~0.1.3의 전체 설정. 지금은 이미지마다 둔다. 옛 설정을 옮길 때만 쓴다)
     images: list = field(default_factory=list)   # ImageEntry 목록
 
     def entries(self) -> list[ImageEntry]:
@@ -59,8 +60,13 @@ def load() -> Settings:
                 raw = json.load(f)
             known = {k: v for k, v in raw.items() if k in Settings.__dataclass_fields__}
             s = Settings(**known)
-            s.images = [ImageEntry(**{k: v for k, v in e.items() if k in ImageEntry.__dataclass_fields__})
-                        for e in s.images]
+            old_same = raw.get("same_spot_clicks")
+            imgs = []
+            for e in s.images:
+                if "same_spot_clicks" not in e and old_same is not None:
+                    e = dict(e, same_spot_clicks=old_same)
+                imgs.append(ImageEntry(**{k: v for k, v in e.items() if k in ImageEntry.__dataclass_fields__}))
+            s.images = imgs
         except Exception:
             logging.exception("설정 파일을 읽지 못해 기본값으로 시작")
             s = Settings()
