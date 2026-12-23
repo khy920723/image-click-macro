@@ -52,9 +52,10 @@ class Runner:
     def scan(self, sct) -> tuple[list[core.Hit], float]:
         t0 = time.perf_counter()
         screen = core.grab(sct, self.region)
+        small = core._small(screen)
         hits: list[core.Hit] = []
         for i, t in enumerate(self.targets):
-            hits.extend(core.find_all(screen, t.image, t.threshold, i))
+            hits.extend(core.find_all(screen, t.image, t.threshold, i, small_screen=small))
         return core.order_hits(hits), (time.perf_counter() - t0) * 1000
 
     def _run(self) -> None:

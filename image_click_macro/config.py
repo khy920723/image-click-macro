@@ -33,10 +33,10 @@ class ImageEntry:
 @dataclass
 class Settings:
     region: list = field(default_factory=lambda: [0, 0, 0, 0])   # x, y, w, h (0이면 전체 화면)
-    interval_ms: int = 500     # 한 바퀴 살핀 뒤 다음 살피기까지
-    gap_ms: int = 30           # 클릭과 클릭 사이
-    hold_ms: int = 40          # 단추를 누르고 있는 시간
-    move_wait_ms: int = 10     # 마우스를 옮긴 뒤 누르기까지
+    interval_ms: int = 30      # 한 바퀴 살핀 뒤 다음 살피기까지
+    gap_ms: int = 10           # 클릭과 클릭 사이
+    hold_ms: int = 30          # 단추를 누르고 있는 시간
+    move_wait_ms: int = 5      # 마우스를 옮긴 뒤 누르기까지
     restore_cursor: bool = True
     images: list = field(default_factory=list)   # ImageEntry 목록
 

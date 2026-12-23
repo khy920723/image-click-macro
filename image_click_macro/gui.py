@@ -16,7 +16,7 @@ from .hotkey import VK_F8, GlobalHotkey
 from .runner import Runner, Target
 
 APP_TITLE = "이미지 클릭 매크로"
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 FONT = ("맑은 고딕", 9)
 
 
@@ -101,7 +101,7 @@ class App:
         b3.pack(fill="x", pady=(4, 0))
         ttk.Label(b3, text="선택한 이미지의 일치 기준(%)").pack(side="left", padx=2)
         self.v_thr = tk.StringVar(value="90")
-        self.sp_thr = ttk.Spinbox(b3, from_=50, to=100, increment=1, width=5, textvariable=self.v_thr,
+        self.sp_thr = ttk.Spinbox(b3, from_=30, to=100, increment=1, width=5, textvariable=self.v_thr,
                                   command=self.apply_thr)
         self.sp_thr.pack(side="left", padx=2)
         self.sp_thr.bind("<Return>", lambda e: self.apply_thr())
@@ -314,7 +314,7 @@ class App:
             v = int(float(self.v_thr.get()))
         except ValueError:
             return
-        v = max(50, min(100, v))
+        v = max(30, min(100, v))
         self.s.images[i].threshold = v / 100
         config.save(self.s)
         self.tree.set(str(i), "thr", f"{v}%")
