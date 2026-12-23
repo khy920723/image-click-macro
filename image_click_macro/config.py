@@ -39,7 +39,7 @@ class ImageEntry:
 @dataclass
 class Settings:
     region: list = field(default_factory=lambda: [0, 0, 0, 0])   # x, y, w, h (0이면 전체 화면)
-    speed_preset: str = "custom"   # custom(직접 입력) / light / balanced / fast — PRESETS 참고
+    speed_preset: str = "custom"   # custom(직접 입력) / light / balanced / fast / veryfast — PRESETS 참고
     interval_ms: int = 30      # 한 바퀴 살핀 뒤 다음 살피기까지
     gap_ms: int = 10           # 클릭과 클릭 사이
     hold_ms: int = 30          # 단추를 누르고 있는 시간
@@ -83,15 +83,19 @@ def load() -> Settings:
     return s
 
 
-# 고정 세팅(속도). 실측: tools/bench_speed.py, 12 논리 코어 PC, 범위 590×305, 이미지 4개, 2026-12-23.
-#   간격 150ms → 초당 5.8번 살핌, CPU 한 코어의 10%(전체 0.9%), 나타난 뒤 알아채기까지 최대 약 0.17초
-#   간격  30ms → 초당 18번,      CPU 한 코어의 39%(전체 3.2%), 최대 약 0.05초
-#   간격   0ms → 초당 29번,      CPU 한 코어의 65%(전체 5.4%), 최대 약 0.035초
-# 누르고 있는 시간(hold)은 게임이 클릭을 놓치지 않게 세 세팅 모두 30ms 이상으로 둔다.
+# 고정 세팅(속도). 실측: tools/bench_speed.py·bench_latency.py, 12 논리 코어 PC, 범위 590×305, 이미지 4개(동시 찾기),
+# 2026-12-23(v0.2.2). 알아채기 = 표식이 나타난 뒤 처음 찾기까지.
+#   가벼움  간격 150ms → 초당 5.8번, CPU 한 코어의 18%(전체 1.5%), 알아채기 평균 104ms(최대 181)
+#   균형    간격  30ms → 초당 19번,  CPU 48%(전체 4.0%),  평균 37ms(최대 59)
+#   빠름    간격   0ms → 초당 58번,  CPU 128%(전체 10.6%), 평균 23ms(최대 100)
+#   매우 빠름 간격 0, 사이 0, 옮긴 뒤 1ms → 살피기는 빠름과 같고, 점검 창 9곳을 계속 누를 때 4.6초에 120번(빠름 88번)
+# 누르고 있는 시간(hold)은 게임이 클릭을 놓치지 않게 모든 세팅에서 30ms 이상으로 둔다.
 PRESETS: dict[str, dict] = {
     "light":    {"interval_ms": 150, "gap_ms": 20, "hold_ms": 40, "move_wait_ms": 10},
     "balanced": {"interval_ms": 30, "gap_ms": 10, "hold_ms": 30, "move_wait_ms": 5},
     "fast":     {"interval_ms": 0, "gap_ms": 5, "hold_ms": 30, "move_wait_ms": 3},
+    # 매우 빠름: 빠름에서 누르기 사이 쉼을 없애고 옮긴 뒤 기다림을 1ms 로. 같은 시간에 약 36% 더 누른다.
+    "veryfast": {"interval_ms": 0, "gap_ms": 0, "hold_ms": 30, "move_wait_ms": 1},
 }
 
 

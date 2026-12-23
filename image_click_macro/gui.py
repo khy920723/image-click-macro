@@ -16,7 +16,7 @@ from .hotkey import VK_F8, GlobalHotkey
 from .runner import Runner, Target
 
 APP_TITLE = "이미지 클릭 매크로"
-VERSION = "0.2.1"
+VERSION = "0.2.2"
 FONT = ("맑은 고딕", 9)
 
 
@@ -205,7 +205,7 @@ class App:
         self.logbox.pack(fill="both", expand=True)
         self._update_sel_buttons()
 
-    SPEED_NAMES = {"custom": "직접 입력", "light": "가벼움", "balanced": "균형", "fast": "빠름"}
+    SPEED_NAMES = {"custom": "직접 입력", "light": "가벼움", "balanced": "균형", "fast": "빠름", "veryfast": "매우 빠름"}
 
     def _speed_label(self) -> str:
         return f"속도: {self.SPEED_NAMES.get(self.s.speed_preset, '직접 입력')}"
@@ -225,9 +225,10 @@ class App:
         pf = ttk.LabelFrame(frm, text=" 세팅 고르기 ", padding=6)
         pf.grid(row=0, column=0, columnspan=4, sticky="ew", pady=(0, 8))
         presets = [("custom", "직접 입력", "아래 값을 내가 정합니다."),
-                   ("light", "가벼움", "반응은 느리지만 컴퓨터를 가장 적게 씁니다. 1초에 약 6번 살핌, 알아채기까지 최대 약 0.2초"),
-                   ("balanced", "균형", "반응과 컴퓨터 사용의 균형. 1초에 약 18번 살핌, 최대 약 0.05초"),
-                   ("fast", "빠름", "반응이 가장 빠르지만 컴퓨터를 가장 많이 씁니다. 1초에 약 29번 살핌, 최대 약 0.035초")]
+                   ("light", "가벼움", "컴퓨터를 가장 적게 씁니다. 1초에 약 6번 살핌, 알아채기 평균 0.1초(최대 약 0.2초)"),
+                   ("balanced", "균형", "반응과 컴퓨터 사용의 균형. 1초에 약 19번 살핌, 평균 0.04초(최대 약 0.06초)"),
+                   ("fast", "빠름", "쉬지 않고 살핍니다. 1초에 약 58번, 평균 0.02초. 컴퓨터를 많이 씁니다"),
+                   ("veryfast", "매우 빠름", "빠름 + 누르기 사이 쉼 없음. 같은 시간에 약 36% 더 누릅니다. 컴퓨터를 가장 많이 씁니다")]
         for r, (key, name, desc) in enumerate(presets):
             ttk.Radiobutton(pf, text=name, value=key, variable=self.v_preset).grid(row=r, column=0, sticky="w", pady=1)
             ttk.Label(pf, text=desc, style="Hint.TLabel").grid(row=r, column=1, sticky="w", padx=(8, 0))

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import threading
+from concurrent.futures import ThreadPoolExecutor
 import time
 from dataclasses import dataclass
 
@@ -47,6 +48,9 @@ class Runner:
         self.hold_ms = max(1, hold_ms)
         self.move_wait_ms = max(0, move_wait_ms)
         self.restore_cursor = restore_cursor
+        # 이미지가 여럿이면 동시에 찾는다(OpenCV 는 찾는 동안 GIL 을 놓는다). 결과는 같고 시간만 준다.
+        n = len(targets)
+        self.pool = ThreadPoolExecutor(max_workers=min(8, n)) if n > 1 else None
         # 같은 자리 클릭 횟수(이미지마다): 그 이미지가 한 자리에 계속 보이는 동안 그 자리를 누르는 최대 횟수.
         # 0이면 제한 없음. 그 자리에서 이미지가 한 번 사라지면 기록을 지워, 다시 나타나면 새로 누른다.
         self.spots: list[list[int]] = []   # [cx, cy, w, h, 누른 횟수, 이미지 번호]
@@ -65,24 +69,30 @@ class Runner:
     def stop(self) -> None:
         self.stop_event.set()
 
+    def _find_many(self, screen, small, items):
+        """items=[(번호, Target)] 를 찾아 번호 순서대로 결과 목록을 돌려준다."""
+        if self.pool is None or len(items) < 2:
+            return [core.find_all(screen, t.image, t.threshold, i, small_screen=small) for i, t in items]
+        futs = [self.pool.submit(core.find_all, screen, t.image, t.threshold, i, small) for i, t in items]
+        return [f.result() for f in futs]
+
     def scan(self, sct) -> tuple[list[core.Hit], float, core.Hit | None]:
         """클릭할 것(왼쪽 위부터 정렬)과, 멈춤 이미지가 보이면 그 하나를 돌려준다."""
         t0 = time.perf_counter()
-        screen = core.grab(sct, self.region)
+        screen = sct.grab()
         small = core._small(screen)
         hits: list[core.Hit] = []
         stop_hit = None
         # 멈춤 이미지를 먼저 본다. 보이면 클릭할 것은 찾지 않는다.
-        for i, t in enumerate(self.targets):
-            if t.action == "stop":
-                found = core.find_all(screen, t.image, t.threshold, i, small_screen=small)
-                if found:
-                    stop_hit = found[0]
-                    break
+        stops = [(i, t) for i, t in enumerate(self.targets) if t.action == "stop"]
+        for found in self._find_many(screen, small, stops):
+            if found:
+                stop_hit = found[0]
+                break
         if stop_hit is None:
-            for i, t in enumerate(self.targets):
-                if t.action != "stop":
-                    hits.extend(core.find_all(screen, t.image, t.threshold, i, small_screen=small))
+            clicks = [(i, t) for i, t in enumerate(self.targets) if t.action != "stop"]
+            for found in self._find_many(screen, small, clicks):
+                hits.extend(found)
         return core.order_hits(hits), (time.perf_counter() - t0) * 1000, stop_hit
 
     def _filter_spots(self, hits: list[core.Hit]) -> list[core.Hit]:
@@ -128,10 +138,9 @@ class Runner:
         stops = [(i, t) for i, t in enumerate(self.targets) if t.action == "stop"]
         if not stops:
             return None
-        screen = core.grab(sct, self.region)
+        screen = sct.grab()
         small = core._small(screen)
-        for i, t in stops:
-            found = core.find_all(screen, t.image, t.threshold, i, small_screen=small)
+        for found in self._find_many(screen, small, stops):
             if found:
                 return found[0]
         return None
@@ -184,7 +193,8 @@ class Runner:
         round_no = 0
         t_begin = time.perf_counter()
         try:
-            with core.screen_grabber() as sct:
+            sct = core.Capture(self.region)
+            try:
                 while not self.stop_event.is_set():
                     round_no += 1
                     hits, scan_ms, stop_hit = self.scan(sct)
@@ -248,11 +258,15 @@ class Runner:
                     if self.on_round:
                         self.on_round(RoundResult(round_no, len(hits), clicked, scan_ms, names))
                     self.stop_event.wait(self.interval)
+            finally:
+                sct.close()
         except Exception as e:  # 화면 캡처 실패 등
             logging.exception("감시 중 오류")
             self.error = str(e)
         finally:
             el = time.perf_counter() - t_begin
             logging.info("감시 끝: %d바퀴, %.1f초 (초당 %.1f바퀴)", round_no, el, round_no / el if el > 0 else 0)
+            if self.pool is not None:
+                self.pool.shutdown(wait=False)
             if self.on_end:
                 self.on_end(self)

@@ -73,6 +73,25 @@ def grab(sct, region: tuple[int, int, int, int]) -> np.ndarray:
     return np.ascontiguousarray(arr[:, :, :3])
 
 
+class Capture:
+    """영역 찍기(GDI, 590×305 에서 약 17ms. 화면이 바뀐 뒤 받기까지 약 13ms).
+
+    시험해 보고 쓰지 않은 것(2026-12-23):
+    - DXGI 화면 복제(dxcam): 찍기는 1.5ms 지만 화면이 바뀐 뒤 받기까지 25~29ms 로 GDI 보다 늦다.
+    - 찍기 스레드로 미리 찍어 두기: 누르는 쪽과 다퉈 같은 시간에 누른 수가 20% 넘게 줄었다.
+    """
+
+    def __init__(self, region):
+        self.region = tuple(int(v) for v in region)
+        self.sct = screen_grabber()
+
+    def grab(self) -> np.ndarray:
+        return grab(self.sct, self.region)
+
+    def close(self) -> None:
+        self.sct.close()
+
+
 # ---------------------------------------------------------------- 찾기
 
 @dataclass
