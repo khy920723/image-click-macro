@@ -16,7 +16,7 @@ from .hotkey import VK_F8, GlobalHotkey
 from .runner import Runner, Target
 
 APP_TITLE = "이미지 클릭 매크로"
-VERSION = "0.1.4"
+VERSION = "0.1.5"
 FONT = ("맑은 고딕", 9)
 
 
@@ -89,7 +89,7 @@ class App:
         sb.pack(side="left", fill="y")
         self.tree.configure(yscrollcommand=sb.set)
         self.tree.bind("<<TreeviewSelect>>", lambda e: self.on_select())
-        self.tree.bind("<Double-1>", lambda e: self.toggle_use())
+        self.tree.bind("<Double-1>", lambda e: self.edit_image())
         self.preview = tk.Label(top, width=14, height=6, relief="sunken", text="미리보기", bg="#f4f4f4")
         self.preview.pack(side="left", padx=(6, 0), fill="y")
 
@@ -98,7 +98,8 @@ class App:
         ttk.Button(b2, text="파일에서 추가", command=self.add_files).pack(side="left", padx=2)
         ttk.Button(b2, text="화면에서 잘라 추가", command=lambda: self.pick_area("crop")).pack(side="left", padx=2)
         ttk.Button(b2, text="사용 켜기/끄기", command=self.toggle_use).pack(side="left", padx=2)
-        ttk.Button(b2, text="클릭/멈춤 바꾸기", command=self.toggle_action).pack(side="left", padx=2)
+        ttk.Button(b2, text="클릭/멈춤", command=self.toggle_action).pack(side="left", padx=2)
+        ttk.Button(b2, text="수정", command=self.edit_image).pack(side="left", padx=2)
         ttk.Button(b2, text="삭제", command=self.delete_image).pack(side="left", padx=2)
         b3 = ttk.Frame(f2)
         b3.pack(fill="x", pady=(4, 0))
@@ -237,6 +238,11 @@ class App:
                 var.set(str(v))
             self.save_form(quiet=True)
             self.log(f"영역 지정: X {vx + x0}, Y {vy + y0}, {x1 - x0}×{y1 - y0}")
+        elif purpose.startswith("replace:"):
+            i = int(purpose.split(":", 1)[1])
+            if 0 <= i < len(self.s.images):
+                self._replace_image(i, shot[y0:y1, x0:x1].copy())
+                self.edit_image(i)
         else:
             crop = shot[y0:y1, x0:x1].copy()
             default = f"이미지 {len(self.s.images) + 1}"
@@ -378,6 +384,144 @@ class App:
         self.tree.set(str(i), "act", self.act_text(e))
         self.log(f"'{e.name}' → {'찾으면 매크로를 멈춤' if e.action == 'stop' else '찾으면 클릭'}")
 
+    def _replace_image(self, i: int, img) -> None:
+        """등록 이미지 i 의 그림만 바꾼다(이름·옵션은 그대로)."""
+        e = self.s.images[i]
+        old = e.file
+        fn = self._new_file_name()
+        core.imwrite(os.path.join(config.images_dir(), fn), img)
+        e.file = fn
+        config.save(self.s)
+        self.cache.pop(old, None)
+        try:
+            os.remove(os.path.join(config.images_dir(), old))
+        except OSError:
+            pass
+        self._refresh_tree(select=i)
+        self.on_select()
+        self.log(f"'{e.name}' 그림을 바꿈 ({img.shape[1]}×{img.shape[0]})")
+
+    def edit_image(self, index: int | None = None) -> None:
+        """등록 이미지의 이름·사용·동작·일치 기준·같은 자리 클릭 횟수·그림을 고치는 창."""
+        i = self.selected() if index is None else index
+        if i is None or self.runner or not (0 <= i < len(self.s.images)):
+            if i is None and not self.runner:
+                messagebox.showinfo(APP_TITLE, "수정할 이미지를 목록에서 고르세요.")
+            return
+        e = self.s.images[i]
+        dlg = tk.Toplevel(self.root)
+        dlg.title(f"이미지 수정 - {e.name}")
+        dlg.transient(self.root)
+        dlg.resizable(False, False)
+        frm = ttk.Frame(dlg, padding=10)
+        frm.pack(fill="both", expand=True)
+
+        v_name = tk.StringVar(value=e.name)
+        v_use = tk.BooleanVar(value=e.enabled)
+        v_act = tk.StringVar(value=e.action)
+        v_thr = tk.StringVar(value=str(round(e.threshold * 100)))
+        v_same = tk.StringVar(value=str(e.same_spot_clicks))
+
+        try:
+            img = self.image_of(e)
+            h, w = img.shape[:2]
+            scale = min(1.0, 140 / max(w, h))
+            if scale < 1.0:
+                img = cv2.resize(img, (max(1, int(w * scale)), max(1, int(h * scale))), interpolation=cv2.INTER_AREA)
+            dlg._photo = to_photo(img)
+            ttk.Label(frm, image=dlg._photo, relief="sunken").grid(row=0, column=2, rowspan=6, padx=(12, 0), sticky="n")
+            ttk.Label(frm, text=f"{w}×{h}").grid(row=6, column=2, padx=(12, 0))
+        except Exception:
+            ttk.Label(frm, text="파일 없음").grid(row=0, column=2, rowspan=6, padx=(12, 0))
+
+        ttk.Label(frm, text="이름").grid(row=0, column=0, sticky="e", pady=3)
+        ent = ttk.Entry(frm, textvariable=v_name, width=22)
+        ent.grid(row=0, column=1, sticky="w", pady=3)
+        ttk.Checkbutton(frm, text="사용", variable=v_use).grid(row=1, column=1, sticky="w", pady=3)
+        ttk.Label(frm, text="동작").grid(row=2, column=0, sticky="e", pady=3)
+        af = ttk.Frame(frm)
+        af.grid(row=2, column=1, sticky="w", pady=3)
+        ttk.Radiobutton(af, text="찾으면 클릭", value="click", variable=v_act).pack(side="left")
+        ttk.Radiobutton(af, text="찾으면 멈춤", value="stop", variable=v_act).pack(side="left", padx=(8, 0))
+        ttk.Label(frm, text="일치 기준(%)").grid(row=3, column=0, sticky="e", pady=3)
+        ttk.Spinbox(frm, from_=30, to=100, increment=1, width=6, textvariable=v_thr).grid(
+            row=3, column=1, sticky="w", pady=3)
+        ttk.Label(frm, text="같은 자리 클릭 횟수").grid(row=4, column=0, sticky="e", pady=3)
+        sf = ttk.Frame(frm)
+        sf.grid(row=4, column=1, sticky="w", pady=3)
+        ttk.Spinbox(sf, from_=0, to=99, increment=1, width=6, textvariable=v_same).pack(side="left")
+        ttk.Label(sf, text="(0 = 제한 없음)").pack(side="left", padx=(6, 0))
+        rf = ttk.Frame(frm)
+        rf.grid(row=5, column=0, columnspan=2, sticky="w", pady=(8, 3))
+        ttk.Label(rf, text="그림 바꾸기:").pack(side="left")
+
+        def collect() -> bool:
+            name = v_name.get().strip()
+            try:
+                thr = int(float(v_thr.get()))
+                same = int(float(v_same.get()))
+            except ValueError:
+                messagebox.showerror(APP_TITLE, "일치 기준과 같은 자리 클릭 횟수에는 숫자를 넣어 주세요.", parent=dlg)
+                return False
+            if not name:
+                messagebox.showerror(APP_TITLE, "이름을 넣어 주세요.", parent=dlg)
+                return False
+            if not (30 <= thr <= 100) or not (0 <= same <= 99):
+                messagebox.showerror(APP_TITLE, "일치 기준은 30~100, 같은 자리 클릭 횟수는 0~99 입니다.", parent=dlg)
+                return False
+            e.name, e.enabled, e.action = name, bool(v_use.get()), v_act.get()
+            e.threshold, e.same_spot_clicks = thr / 100, same
+            config.save(self.s)
+            self._refresh_tree(select=i)
+            self.on_select()
+            return True
+
+        def close():
+            dlg.grab_release()
+            dlg.destroy()
+
+        def save():
+            if collect():
+                self.log(f"'{e.name}' 수정: {'사용' if e.enabled else '안 씀'}, {self.act_text(e)}, "
+                         f"기준 {round(e.threshold * 100)}%, 같은 자리 {self.same_text(e)}")
+                close()
+
+        def from_file():
+            path = filedialog.askopenfilename(parent=dlg, title="바꿀 그림 고르기",
+                                              filetypes=[("이미지", "*.png *.jpg *.jpeg *.bmp"), ("모든 파일", "*.*")])
+            if not path:
+                return
+            try:
+                new = core.imread(path)
+            except Exception as ex:
+                messagebox.showerror(APP_TITLE, str(ex), parent=dlg)
+                return
+            if collect():
+                close()
+                self._replace_image(i, new)
+                self.edit_image(i)
+
+        def from_screen():
+            if collect():
+                close()
+                self.pick_area(f"replace:{i}")
+
+        ttk.Button(rf, text="파일에서", command=from_file).pack(side="left", padx=(6, 2))
+        ttk.Button(rf, text="화면에서 잘라", command=from_screen).pack(side="left", padx=2)
+        bf = ttk.Frame(frm)
+        bf.grid(row=7, column=0, columnspan=3, sticky="e", pady=(10, 0))
+        ttk.Button(bf, text="저장", command=save).pack(side="left", padx=2)
+        ttk.Button(bf, text="취소", command=close).pack(side="left", padx=2)
+        dlg.bind("<Return>", lambda ev: save())
+        dlg.bind("<Escape>", lambda ev: close())
+        dlg.protocol("WM_DELETE_WINDOW", close)
+        dlg.update_idletasks()
+        x = self.root.winfo_rootx() + 40
+        y = self.root.winfo_rooty() + 80
+        dlg.geometry(f"+{x}+{y}")
+        dlg.grab_set()
+        ent.focus_set()
+
     def delete_image(self) -> None:
         i = self.selected()
         if i is None or self.runner:
@@ -478,7 +622,21 @@ class App:
         self.v_status.set("실행 중…")
         self.log(f"시작: 이미지 {len(targets)}장, 영역 {s.region}")
         self.root.iconify()          # 매크로가 이 창을 누르지 않게 내려 둔다
-        self.runner.start()
+        runner = self.runner
+        t0 = time.monotonic()
+
+        # 창이 다 내려간 뒤(내려가는 동작이 끝나도록 조금 더 기다려) 살피기 시작한다.
+        # 첫 바퀴에 이 창이 찍혀 그 밑의 것을 놓치거나 이 창을 누르지 않게 하려는 것.
+        def begin():
+            if self.runner is not runner or runner.stop_event.is_set():
+                self._on_end(runner)
+                return
+            if self.root.state() != "iconic" and time.monotonic() - t0 < 2.0:
+                self.root.after(50, begin)
+                return
+            self.root.after(400, lambda: runner.start() if self.runner is runner
+                            and not runner.stop_event.is_set() else self._on_end(runner))
+        self.root.after(50, begin)
 
     def stop(self) -> None:
         if self.runner:
@@ -525,7 +683,8 @@ class App:
     def on_close(self) -> None:
         if self.runner:
             self.runner.stop()
-            self.runner.thread.join(2)
+            if self.runner.thread.is_alive():
+                self.runner.thread.join(2)
         self.save_form(quiet=True)
         self.hotkey.stop()
         self.root.destroy()
