@@ -16,7 +16,7 @@ from .hotkey import VK_F8, GlobalHotkey
 from .runner import Runner, Target
 
 APP_TITLE = "이미지 클릭 매크로"
-VERSION = "0.1.5"
+VERSION = "0.1.6"
 FONT = ("맑은 고딕", 9)
 
 
@@ -78,10 +78,10 @@ class App:
         f2.pack(fill="both", expand=True, **pad)
         top = ttk.Frame(f2)
         top.pack(fill="both", expand=True)
-        cols = ("use", "act", "name", "size", "thr", "same", "last")
+        cols = ("use", "act", "name", "size", "thr", "same", "fixed", "last")
         self.tree = ttk.Treeview(top, columns=cols, show="headings", height=6, selectmode="browse")
-        for c, t, w in zip(cols, ["사용", "동작", "이름", "크기", "기준", "같은 자리", "발견"],
-                           [40, 45, 110, 60, 50, 72, 45]):
+        for c, t, w in zip(cols, ["사용", "동작", "이름", "크기", "기준", "같은 자리", "위치 고정", "발견"],
+                           [36, 40, 90, 64, 42, 64, 86, 36]):
             self.tree.heading(c, text=t)
             self.tree.column(c, width=w, anchor="center" if c != "name" else "w", stretch=(c == "name"))
         self.tree.pack(side="left", fill="both", expand=True)
@@ -261,13 +261,15 @@ class App:
                 return fn
             n += 1
 
-    def _add_image(self, img, name: str) -> None:
+    def _add_image(self, img, name: str, open_options: bool = True) -> None:
         fn = self._new_file_name()
         core.imwrite(os.path.join(config.images_dir(), fn), img)
         self.s.images.append(config.ImageEntry(file=fn, name=name))
         config.save(self.s)
         self._refresh_tree(select=len(self.s.images) - 1)
         self.log(f"이미지 추가: {name} ({img.shape[1]}×{img.shape[0]})")
+        if open_options:
+            self.edit_image(len(self.s.images) - 1)   # 등록하면서 옵션을 정하게 한다
 
     def add_files(self) -> None:
         paths = filedialog.askopenfilenames(
@@ -279,7 +281,7 @@ class App:
             except Exception as e:
                 messagebox.showerror(APP_TITLE, str(e))
                 continue
-            self._add_image(img, os.path.splitext(os.path.basename(p))[0])
+            self._add_image(img, os.path.splitext(os.path.basename(p))[0], open_options=len(paths) == 1)
 
     def image_of(self, e: config.ImageEntry):
         if e.file not in self.cache:
@@ -296,7 +298,7 @@ class App:
                 size = "파일 없음"
             self.tree.insert("", "end", iid=str(i),
                              values=("✔" if e.enabled else "", self.act_text(e), e.name, size, f"{round(e.threshold * 100)}%",
-                                     self.same_text(e), ""))
+                                     self.same_text(e), self.fixed_text(e), ""))
         if select is not None and 0 <= select < len(self.s.images):
             self.tree.selection_set(str(select))
             self.tree.see(str(select))
@@ -340,6 +342,14 @@ class App:
         self.s.images[i].threshold = v / 100
         config.save(self.s)
         self.tree.set(str(i), "thr", f"{v}%")
+
+    @staticmethod
+    def fixed_text(e) -> str:
+        if e.fixed_mode == "once":
+            return "1번"
+        if e.fixed_mode == "max":
+            return f"연타 {e.fixed_seconds:g}초 {'단독' if e.fixed_exclusive else '함께'}"
+        return "-"
 
     @staticmethod
     def same_text(e) -> str:
@@ -421,6 +431,9 @@ class App:
         v_act = tk.StringVar(value=e.action)
         v_thr = tk.StringVar(value=str(round(e.threshold * 100)))
         v_same = tk.StringVar(value=str(e.same_spot_clicks))
+        v_fixed = tk.StringVar(value=e.fixed_mode)
+        v_fsec = tk.StringVar(value=f"{e.fixed_seconds:g}")
+        v_fexc = tk.BooleanVar(value=e.fixed_exclusive)
 
         try:
             img = self.image_of(e)
@@ -429,10 +442,10 @@ class App:
             if scale < 1.0:
                 img = cv2.resize(img, (max(1, int(w * scale)), max(1, int(h * scale))), interpolation=cv2.INTER_AREA)
             dlg._photo = to_photo(img)
-            ttk.Label(frm, image=dlg._photo, relief="sunken").grid(row=0, column=2, rowspan=6, padx=(12, 0), sticky="n")
-            ttk.Label(frm, text=f"{w}×{h}").grid(row=6, column=2, padx=(12, 0))
+            ttk.Label(frm, image=dlg._photo, relief="sunken").grid(row=0, column=2, rowspan=5, padx=(12, 0), sticky="n")
+            ttk.Label(frm, text=f"{w}×{h}").grid(row=5, column=2, padx=(12, 0), sticky="n")
         except Exception:
-            ttk.Label(frm, text="파일 없음").grid(row=0, column=2, rowspan=6, padx=(12, 0))
+            ttk.Label(frm, text="파일 없음").grid(row=0, column=2, rowspan=5, padx=(12, 0))
 
         ttk.Label(frm, text="이름").grid(row=0, column=0, sticky="e", pady=3)
         ent = ttk.Entry(frm, textvariable=v_name, width=22)
@@ -451,8 +464,35 @@ class App:
         sf.grid(row=4, column=1, sticky="w", pady=3)
         ttk.Spinbox(sf, from_=0, to=99, increment=1, width=6, textvariable=v_same).pack(side="left")
         ttk.Label(sf, text="(0 = 제한 없음)").pack(side="left", padx=(6, 0))
+        ttk.Label(frm, text="위치 고정 클릭").grid(row=5, column=0, sticky="e", pady=3)
+        ff = ttk.Frame(frm)
+        ff.grid(row=5, column=1, sticky="w", pady=3)
+        ttk.Radiobutton(ff, text="사용 안 함", value="off", variable=v_fixed).pack(side="left")
+        ttk.Radiobutton(ff, text="1번", value="once", variable=v_fixed).pack(side="left", padx=(8, 0))
+        ttk.Radiobutton(ff, text="최대한(연타)", value="max", variable=v_fixed).pack(side="left", padx=(8, 0))
+        ttk.Label(frm, text="연타 시간(초)").grid(row=6, column=0, sticky="e", pady=3)
+        mf = ttk.Frame(frm)
+        mf.grid(row=6, column=1, sticky="w", pady=3)
+        sp_fsec = ttk.Spinbox(mf, from_=0.5, to=600, increment=0.5, width=6, textvariable=v_fsec)
+        sp_fsec.pack(side="left")
+        ttk.Label(frm, text="연타 중 다른 이미지").grid(row=7, column=0, sticky="e", pady=3)
+        xf = ttk.Frame(frm)
+        xf.grid(row=7, column=1, sticky="w", pady=3)
+        rb1 = ttk.Radiobutton(xf, text="고정 자리만 누름", value=True, variable=v_fexc)
+        rb1.pack(side="left")
+        rb2 = ttk.Radiobutton(xf, text="함께 찾아 누름", value=False, variable=v_fexc)
+        rb2.pack(side="left", padx=(8, 0))
+        ttk.Label(frm, text="위치 고정을 쓰면 같은 자리 클릭 횟수 대신 이 설정을 따릅니다.",
+                  foreground="#666").grid(row=8, column=0, columnspan=2, sticky="w", pady=(0, 3))
+
+        def sync_fixed(*_):
+            st = "normal" if v_fixed.get() == "max" else "disabled"
+            for w_ in (sp_fsec, rb1, rb2):
+                w_.configure(state=st)
+        v_fixed.trace_add("write", sync_fixed)
+        sync_fixed()
         rf = ttk.Frame(frm)
-        rf.grid(row=5, column=0, columnspan=2, sticky="w", pady=(8, 3))
+        rf.grid(row=9, column=0, columnspan=2, sticky="w", pady=(8, 3))
         ttk.Label(rf, text="그림 바꾸기:").pack(side="left")
 
         def collect() -> bool:
@@ -460,8 +500,12 @@ class App:
             try:
                 thr = int(float(v_thr.get()))
                 same = int(float(v_same.get()))
+                fsec = float(v_fsec.get())
             except ValueError:
-                messagebox.showerror(APP_TITLE, "일치 기준과 같은 자리 클릭 횟수에는 숫자를 넣어 주세요.", parent=dlg)
+                messagebox.showerror(APP_TITLE, "일치 기준·같은 자리 클릭 횟수·연타 시간에는 숫자를 넣어 주세요.", parent=dlg)
+                return False
+            if not (0.1 <= fsec <= 600):
+                messagebox.showerror(APP_TITLE, "연타 시간은 0.1~600초입니다.", parent=dlg)
                 return False
             if not name:
                 messagebox.showerror(APP_TITLE, "이름을 넣어 주세요.", parent=dlg)
@@ -471,6 +515,7 @@ class App:
                 return False
             e.name, e.enabled, e.action = name, bool(v_use.get()), v_act.get()
             e.threshold, e.same_spot_clicks = thr / 100, same
+            e.fixed_mode, e.fixed_seconds, e.fixed_exclusive = v_fixed.get(), fsec, bool(v_fexc.get())
             config.save(self.s)
             self._refresh_tree(select=i)
             self.on_select()
@@ -483,7 +528,7 @@ class App:
         def save():
             if collect():
                 self.log(f"'{e.name}' 수정: {'사용' if e.enabled else '안 씀'}, {self.act_text(e)}, "
-                         f"기준 {round(e.threshold * 100)}%, 같은 자리 {self.same_text(e)}")
+                         f"기준 {round(e.threshold * 100)}%, 같은 자리 {self.same_text(e)}, 위치 고정 {self.fixed_text(e)}")
                 close()
 
         def from_file():
@@ -509,7 +554,7 @@ class App:
         ttk.Button(rf, text="파일에서", command=from_file).pack(side="left", padx=(6, 2))
         ttk.Button(rf, text="화면에서 잘라", command=from_screen).pack(side="left", padx=2)
         bf = ttk.Frame(frm)
-        bf.grid(row=7, column=0, columnspan=3, sticky="e", pady=(10, 0))
+        bf.grid(row=10, column=0, columnspan=3, sticky="e", pady=(10, 0))
         ttk.Button(bf, text="저장", command=save).pack(side="left", padx=2)
         ttk.Button(bf, text="취소", command=close).pack(side="left", padx=2)
         dlg.bind("<Return>", lambda ev: save())
@@ -565,7 +610,8 @@ class App:
             if not e.enabled:
                 continue
             try:
-                out.append(Target(e.name, self.image_of(e), e.threshold, e.action, e.same_spot_clicks))
+                out.append(Target(e.name, self.image_of(e), e.threshold, e.action, e.same_spot_clicks,
+                                  e.fixed_mode, e.fixed_seconds, e.fixed_exclusive))
             except Exception as ex:
                 self.log(f"'{e.name}' 을(를) 읽지 못해 건너뜀: {ex}")
         return out
