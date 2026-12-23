@@ -1,0 +1,111 @@
+"""실제 클릭 점검: 대상 창을 띄우고, 매크로를 켜서 F8 로 시작/멈춤 한 뒤, 눌린 순서와 씹힘을 본다.
+
+사용: python tools/e2e_check.py <매크로 실행 명령...>
+예:   python tools/e2e_check.py dist/image-click-macro/image-click-macro.exe
+      python tools/e2e_check.py .venv/Scripts/python.exe main.py
+환경 변수 CHECK_DIR: 점검 자료 폴더(그 안의 appdata 를 매크로의 LOCALAPPDATA 로 쓴다).
+"""
+import ctypes
+import ctypes.wintypes as wt
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from image_click_macro import core  # noqa: E402
+
+core.set_dpi_aware()
+import mss  # noqa: E402
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CHECK = os.environ.get("CHECK_DIR") or os.path.join(HERE, "..", "..", "builds", "e2e")
+CHECK = os.path.abspath(CHECK)
+APPDATA = os.path.join(CHECK, "appdata")
+DATA = os.path.join(APPDATA, "image-click-macro")
+RUN_SEC = float(os.environ.get("RUN_SEC", "3"))
+EXPECTED = [1, 2, 0, 3, 5, 4, 6, 7, 8]
+
+
+def press_f8():
+    user32 = ctypes.windll.user32
+    VK_F8 = 0x77
+    user32.keybd_event(VK_F8, 0, 0, 0)
+    time.sleep(0.05)
+    user32.keybd_event(VK_F8, 0, 2, 0)
+
+
+def main():
+    cmd = sys.argv[1:]
+    shutil.rmtree(DATA, ignore_errors=True)
+    os.makedirs(os.path.join(DATA, "images"), exist_ok=True)
+    info_p = os.path.join(CHECK, "target_info.json")
+    if os.path.exists(info_p):
+        os.remove(info_p)
+    target = subprocess.Popen([sys.executable, os.path.join(HERE, "click_target.py"), CHECK])
+    for _ in range(100):
+        if os.path.exists(info_p):
+            break
+        time.sleep(0.1)
+    time.sleep(0.3)
+    info = json.load(open(info_p, encoding="utf-8"))
+    cx, cy, cw, ch = info["canvas"]
+    with core.screen_grabber() as sct:
+        shot = core.grab(sct, (cx, cy, cw, ch))
+    files = {}
+    for x, y, w, h, k in info["marks"]:
+        if k in files:
+            continue
+        fn = f"mark_{k}.png"
+        core.imwrite(os.path.join(DATA, "images", fn), shot[y - cy:y - cy + h, x - cx:x - cx + w])
+        files[k] = fn
+    settings = {
+        "region": [cx - 10, cy - 10, cw + 20, ch + 20],
+        "interval_ms": 300, "gap_ms": int(os.environ.get("GAP", "30")), "hold_ms": int(os.environ.get("HOLD", "40")),
+        "move_wait_ms": int(os.environ.get("MOVE", "10")), "restore_cursor": True,
+        "images": [{"file": files["A"], "name": "주황 상자", "threshold": 0.9, "enabled": True},
+                   {"file": files["B"], "name": "파란 원", "threshold": 0.9, "enabled": True}],
+    }
+    json.dump(settings, open(os.path.join(DATA, "settings.json"), "w", encoding="utf-8"), ensure_ascii=False)
+
+    env = dict(os.environ, LOCALAPPDATA=APPDATA)
+    macro = subprocess.Popen(cmd, env=env)
+    time.sleep(float(os.environ.get("BOOT_SEC", "4")))
+    t_start = time.perf_counter()
+    press_f8()
+    time.sleep(RUN_SEC)
+    press_f8()
+    time.sleep(1.0)
+    alive = macro.poll() is None
+    macro.terminate()
+    target.terminate()
+    time.sleep(0.5)
+
+    rows = [l.split() for l in open(os.path.join(CHECK, "target_clicks.log"), encoding="utf-8")]
+    downs = [(float(t), int(m)) for t, k, m in rows if k == "down"]
+    ups = [r for r in rows if r[1] == "up"]
+    seq = [m for _, m in downs]
+    rounds = [seq[i:i + 9] for i in range(0, len(seq), 9)]
+    full = [r for r in rounds if len(r) == 9]
+    ok_order = all(r == EXPECTED for r in full)
+    gaps = [b[0] - a[0] for a, b in zip(downs, downs[1:])]
+    in_round_gaps = [g for i, g in enumerate(gaps) if (i + 1) % 9 != 0]
+    print(json.dumps({
+        "macro_alive_until_end": alive,
+        "down": len(downs), "up": len(ups), "missed_marks": seq.count(-1),
+        "rounds_full": len(full), "rounds_partial": len(rounds) - len(full),
+        "order_ok": ok_order, "first_round": rounds[0] if rounds else None,
+        "first_click_after_f8_ms": round((downs[0][0] - t_start) * 1000) if downs else None,
+        "click_gap_ms_min_max": [round(min(in_round_gaps) * 1000), round(max(in_round_gaps) * 1000)]
+        if in_round_gaps else None,
+    }, ensure_ascii=False, indent=1))
+    log = os.path.join(DATA, "logs", "app.log")
+    if os.path.exists(log):
+        print("--- app.log 끝부분")
+        print("".join(open(log, encoding="utf-8").readlines()[-6:]))
+
+
+if __name__ == "__main__":
+    main()
