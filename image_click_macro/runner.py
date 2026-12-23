@@ -18,9 +18,10 @@ class Target:
     threshold: float
     action: str = "click"   # click / stop
     same_spot_clicks: int = 1   # 한 자리에 계속 보일 때 누르는 횟수(0 = 제한 없음)
-    fixed_mode: str = "off"     # 위치 고정 클릭: off(사용 안 함) / once(그 자리 1번) / max(그 자리를 정한 시간 동안 연타)
+    fixed_mode: str = "off"     # 위치 고정 클릭: off(사용 안 함) / count(그 자리를 정한 횟수) / max(정한 시간 동안 연타)
     fixed_seconds: float = 3.0  # max 일 때 연타 시간(초)
     fixed_exclusive: bool = True  # max 연타 중 True: 고정 자리만 누름 / False: 다른 이미지도 함께 찾아 누름
+    fixed_clicks: int = 1       # count 일 때 누르는 횟수
 
 
 BURST_SLICE = 0.15        # 함께 누름 연타: 한 바퀴마다 고정 자리를 연타하는 시간(초)
@@ -92,7 +93,7 @@ class Runner:
         for h in hits:
             t = self.targets[h.index]
             # 위치 고정 클릭을 쓰면 그쪽이 우선: 한 자리에 한 번(1번 클릭 또는 연타 한 번)만.
-            limit = 1 if t.fixed_mode in ("once", "max") else max(0, int(t.same_spot_clicks))
+            limit = 1 if t.fixed_mode in ("count", "max") else max(0, int(t.same_spot_clicks))
             if limit == 0:
                 todo.append(h)
                 continue
@@ -217,6 +218,15 @@ class Runner:
                             core.click(x, y, self.move_wait_ms, self.hold_ms)
                             done.append(h)
                             clicked += 1
+                            if t.fixed_mode == "count":
+                                # 위치 고정 횟수: 그 자리를 정한 횟수만큼 이어서 누른다(첫 번은 위에서 눌렀다).
+                                for _ in range(max(1, int(t.fixed_clicks)) - 1):
+                                    if self.stop_event.is_set():
+                                        break
+                                    if self.gap:
+                                        core.precise_sleep(self.gap)
+                                    core.click(x, y, self.move_wait_ms, self.hold_ms)
+                                    clicked += 1
                         self._undo_unclicked(todo, done)
                         clicked += self._run_bursts()
                         if self.restore_cursor:

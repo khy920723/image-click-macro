@@ -16,7 +16,7 @@ from .hotkey import VK_F8, GlobalHotkey
 from .runner import Runner, Target
 
 APP_TITLE = "이미지 클릭 매크로"
-VERSION = "0.1.6"
+VERSION = "0.1.7"
 FONT = ("맑은 고딕", 9)
 
 
@@ -345,8 +345,8 @@ class App:
 
     @staticmethod
     def fixed_text(e) -> str:
-        if e.fixed_mode == "once":
-            return "1번"
+        if e.fixed_mode == "count":
+            return f"{e.fixed_clicks}번"
         if e.fixed_mode == "max":
             return f"연타 {e.fixed_seconds:g}초 {'단독' if e.fixed_exclusive else '함께'}"
         return "-"
@@ -431,7 +431,9 @@ class App:
         v_act = tk.StringVar(value=e.action)
         v_thr = tk.StringVar(value=str(round(e.threshold * 100)))
         v_same = tk.StringVar(value=str(e.same_spot_clicks))
-        v_fixed = tk.StringVar(value=e.fixed_mode)
+        v_fon = tk.BooleanVar(value=e.fixed_mode != "off")
+        v_fmax = tk.BooleanVar(value=e.fixed_mode == "max")
+        v_fcnt = tk.StringVar(value=str(e.fixed_clicks))
         v_fsec = tk.StringVar(value=f"{e.fixed_seconds:g}")
         v_fexc = tk.BooleanVar(value=e.fixed_exclusive)
 
@@ -467,32 +469,43 @@ class App:
         ttk.Label(frm, text="위치 고정 클릭").grid(row=5, column=0, sticky="e", pady=3)
         ff = ttk.Frame(frm)
         ff.grid(row=5, column=1, sticky="w", pady=3)
-        ttk.Radiobutton(ff, text="사용 안 함", value="off", variable=v_fixed).pack(side="left")
-        ttk.Radiobutton(ff, text="1번", value="once", variable=v_fixed).pack(side="left", padx=(8, 0))
-        ttk.Radiobutton(ff, text="최대한(연타)", value="max", variable=v_fixed).pack(side="left", padx=(8, 0))
-        ttk.Label(frm, text="연타 시간(초)").grid(row=6, column=0, sticky="e", pady=3)
+        ttk.Radiobutton(ff, text="사용 안 함", value=False, variable=v_fon).pack(side="left")
+        ttk.Radiobutton(ff, text="사용함", value=True, variable=v_fon).pack(side="left", padx=(8, 0))
+        ttk.Label(frm, text="클릭 수").grid(row=6, column=0, sticky="e", pady=3)
+        cf = ttk.Frame(frm)
+        cf.grid(row=6, column=1, sticky="w", pady=3)
+        sp_fcnt = ttk.Spinbox(cf, from_=1, to=999, increment=1, width=6, textvariable=v_fcnt)
+        sp_fcnt.pack(side="left")
+        ttk.Label(cf, text="번").pack(side="left", padx=(3, 10))
+        cb_fmax = ttk.Checkbutton(cf, text="최대(정한 시간 동안 연타)", variable=v_fmax)
+        cb_fmax.pack(side="left")
+        lb_fsec = ttk.Label(frm, text="연타 시간(초)")
+        lb_fsec.grid(row=7, column=0, sticky="e", pady=3)
         mf = ttk.Frame(frm)
-        mf.grid(row=6, column=1, sticky="w", pady=3)
+        mf.grid(row=7, column=1, sticky="w", pady=3)
         sp_fsec = ttk.Spinbox(mf, from_=0.5, to=600, increment=0.5, width=6, textvariable=v_fsec)
         sp_fsec.pack(side="left")
-        ttk.Label(frm, text="연타 중 다른 이미지").grid(row=7, column=0, sticky="e", pady=3)
+        ttk.Label(frm, text="연타 중 다른 이미지").grid(row=8, column=0, sticky="e", pady=3)
         xf = ttk.Frame(frm)
-        xf.grid(row=7, column=1, sticky="w", pady=3)
+        xf.grid(row=8, column=1, sticky="w", pady=3)
         rb1 = ttk.Radiobutton(xf, text="고정 자리만 누름", value=True, variable=v_fexc)
         rb1.pack(side="left")
         rb2 = ttk.Radiobutton(xf, text="함께 찾아 누름", value=False, variable=v_fexc)
         rb2.pack(side="left", padx=(8, 0))
         ttk.Label(frm, text="위치 고정을 쓰면 같은 자리 클릭 횟수 대신 이 설정을 따릅니다.",
-                  foreground="#666").grid(row=8, column=0, columnspan=2, sticky="w", pady=(0, 3))
+                  foreground="#666").grid(row=9, column=0, columnspan=2, sticky="w", pady=(0, 3))
 
         def sync_fixed(*_):
-            st = "normal" if v_fixed.get() == "max" else "disabled"
+            on, mx = bool(v_fon.get()), bool(v_fmax.get())
+            cb_fmax.configure(state="normal" if on else "disabled")
+            sp_fcnt.configure(state="normal" if on and not mx else "disabled")
             for w_ in (sp_fsec, rb1, rb2):
-                w_.configure(state=st)
-        v_fixed.trace_add("write", sync_fixed)
+                w_.configure(state="normal" if on and mx else "disabled")
+        v_fon.trace_add("write", sync_fixed)
+        v_fmax.trace_add("write", sync_fixed)
         sync_fixed()
         rf = ttk.Frame(frm)
-        rf.grid(row=9, column=0, columnspan=2, sticky="w", pady=(8, 3))
+        rf.grid(row=10, column=0, columnspan=2, sticky="w", pady=(8, 3))
         ttk.Label(rf, text="그림 바꾸기:").pack(side="left")
 
         def collect() -> bool:
@@ -501,8 +514,12 @@ class App:
                 thr = int(float(v_thr.get()))
                 same = int(float(v_same.get()))
                 fsec = float(v_fsec.get())
+                fcnt = int(float(v_fcnt.get()))
             except ValueError:
-                messagebox.showerror(APP_TITLE, "일치 기준·같은 자리 클릭 횟수·연타 시간에는 숫자를 넣어 주세요.", parent=dlg)
+                messagebox.showerror(APP_TITLE, "일치 기준·같은 자리 클릭 횟수·클릭 수·연타 시간에는 숫자를 넣어 주세요.", parent=dlg)
+                return False
+            if not (1 <= fcnt <= 999):
+                messagebox.showerror(APP_TITLE, "위치 고정 클릭 수는 1~999번입니다.", parent=dlg)
                 return False
             if not (0.1 <= fsec <= 600):
                 messagebox.showerror(APP_TITLE, "연타 시간은 0.1~600초입니다.", parent=dlg)
@@ -515,7 +532,8 @@ class App:
                 return False
             e.name, e.enabled, e.action = name, bool(v_use.get()), v_act.get()
             e.threshold, e.same_spot_clicks = thr / 100, same
-            e.fixed_mode, e.fixed_seconds, e.fixed_exclusive = v_fixed.get(), fsec, bool(v_fexc.get())
+            e.fixed_mode = ("max" if v_fmax.get() else "count") if v_fon.get() else "off"
+            e.fixed_clicks, e.fixed_seconds, e.fixed_exclusive = fcnt, fsec, bool(v_fexc.get())
             config.save(self.s)
             self._refresh_tree(select=i)
             self.on_select()
@@ -554,7 +572,7 @@ class App:
         ttk.Button(rf, text="파일에서", command=from_file).pack(side="left", padx=(6, 2))
         ttk.Button(rf, text="화면에서 잘라", command=from_screen).pack(side="left", padx=2)
         bf = ttk.Frame(frm)
-        bf.grid(row=10, column=0, columnspan=3, sticky="e", pady=(10, 0))
+        bf.grid(row=11, column=0, columnspan=3, sticky="e", pady=(10, 0))
         ttk.Button(bf, text="저장", command=save).pack(side="left", padx=2)
         ttk.Button(bf, text="취소", command=close).pack(side="left", padx=2)
         dlg.bind("<Return>", lambda ev: save())
@@ -611,7 +629,7 @@ class App:
                 continue
             try:
                 out.append(Target(e.name, self.image_of(e), e.threshold, e.action, e.same_spot_clicks,
-                                  e.fixed_mode, e.fixed_seconds, e.fixed_exclusive))
+                                  e.fixed_mode, e.fixed_seconds, e.fixed_exclusive, e.fixed_clicks))
             except Exception as ex:
                 self.log(f"'{e.name}' 을(를) 읽지 못해 건너뜀: {ex}")
         return out

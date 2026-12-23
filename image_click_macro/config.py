@@ -30,7 +30,8 @@ class ImageEntry:
     enabled: bool = True
     action: str = "click"     # click: 찾으면 클릭 / stop: 찾으면 매크로를 멈춤(클릭하지 않음)
     same_spot_clicks: int = 1 # 이 이미지가 한 자리에 계속 보일 때 그 자리를 누르는 횟수(0 = 제한 없음)
-    fixed_mode: str = "off"   # 위치 고정 클릭: off(사용 안 함) / once(1번) / max(정한 시간 동안 연타)
+    fixed_mode: str = "off"   # 위치 고정 클릭: off(사용 안 함) / count(정한 횟수) / max(정한 시간 동안 연타)
+    fixed_clicks: int = 1     # count 일 때 그 자리를 누르는 횟수
     fixed_seconds: float = 3.0  # max 연타 시간(초)
     fixed_exclusive: bool = True  # max 연타 중 True: 고정 자리만 / False: 다른 이미지도 함께
 
@@ -68,6 +69,8 @@ def load() -> Settings:
             for e in s.images:
                 if "same_spot_clicks" not in e and old_same is not None:
                     e = dict(e, same_spot_clicks=old_same)
+                if e.get("fixed_mode") == "once":      # v0.1.6 의 '1번' → 횟수 1
+                    e = dict(e, fixed_mode="count", fixed_clicks=1)
                 imgs.append(ImageEntry(**{k: v for k, v in e.items() if k in ImageEntry.__dataclass_fields__}))
             s.images = imgs
         except Exception:
