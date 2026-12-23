@@ -1,7 +1,6 @@
 """화면: ① 찾을 범위 ② 누를 이미지 ③ 시작/멈춤(F8), 고급 설정, 진행 기록."""
 from __future__ import annotations
 
-import base64
 import logging
 import os
 import queue
@@ -11,50 +10,14 @@ from tkinter import filedialog, messagebox, simpledialog, ttk
 
 import cv2
 
-from . import config, core
-from .hotkey import VK_F8, GlobalHotkey
-from .runner import Runner, Target
+from ..backend import config, capture, imageio, matcher
+from ..backend.hotkey import VK_F8, GlobalHotkey
+from ..backend.runner import Runner, Target
+from .. import __version__ as VERSION
+from .widgets import Tip, to_photo
 
 APP_TITLE = "이미지 클릭 매크로"
-VERSION = "0.2.2"
 FONT = ("맑은 고딕", 9)
-
-
-def to_photo(bgr) -> tk.PhotoImage:
-    ok, png = cv2.imencode(".png", bgr)
-    return tk.PhotoImage(data=base64.b64encode(png.tobytes()).decode("ascii"))
-
-
-class Tip:
-    """마우스를 올리면 잠시 뒤 설명을 띄운다."""
-
-    def __init__(self, widget, text: str):
-        self.w, self.text, self.top, self.job = widget, text, None, None
-        widget.bind("<Enter>", self._schedule, add="+")
-        widget.bind("<Leave>", self._hide, add="+")
-        widget.bind("<ButtonPress>", self._hide, add="+")
-
-    def _schedule(self, _e=None):
-        self._hide()
-        self.job = self.w.after(450, self._show)
-
-    def _show(self):
-        x = self.w.winfo_rootx() + 10
-        y = self.w.winfo_rooty() + self.w.winfo_height() + 4
-        self.top = tk.Toplevel(self.w)
-        self.top.wm_overrideredirect(True)
-        self.top.attributes("-topmost", True)
-        tk.Label(self.top, text=self.text, bg="#ffffe6", relief="solid", bd=1, justify="left",
-                 wraplength=320, padx=6, pady=3).pack()
-        self.top.geometry(f"+{x}+{y}")
-
-    def _hide(self, _e=None):
-        if self.job:
-            self.w.after_cancel(self.job)
-            self.job = None
-        if self.top:
-            self.top.destroy()
-            self.top = None
 
 
 class App:
@@ -62,7 +25,7 @@ class App:
         self.root = root
         self.s = config.load()
         if self.s.region[2] <= 0 or self.s.region[3] <= 0:
-            self.s.region = list(core.virtual_screen())
+            self.s.region = list(capture.virtual_screen())
         self.runner: Runner | None = None
         self.q: queue.Queue = queue.Queue()
         self.cache: dict[str, object] = {}     # 파일 이름 -> 이미지 배열
@@ -316,7 +279,7 @@ class App:
 
     # ------------------------------------------------------------ 영역
     def full_screen(self) -> None:
-        for var, v in zip(self.v_region, core.virtual_screen()):
+        for var, v in zip(self.v_region, capture.virtual_screen()):
             var.set(str(v))
         self.save_form(quiet=True)
 
@@ -327,10 +290,10 @@ class App:
         self.root.after(300, lambda: self._open_overlay(purpose))
 
     def _open_overlay(self, purpose: str) -> None:
-        vx, vy, vw, vh = core.virtual_screen()
+        vx, vy, vw, vh = capture.virtual_screen()
         try:
-            with core.screen_grabber() as sct:
-                shot = core.grab(sct, (vx, vy, vw, vh))
+            with capture.screen_grabber() as sct:
+                shot = capture.grab(sct, (vx, vy, vw, vh))
         except Exception as e:
             self.root.deiconify()
             messagebox.showerror(APP_TITLE, f"화면을 찍지 못했습니다: {e}")
@@ -418,7 +381,7 @@ class App:
 
     def _add_image(self, img, name: str, open_options: bool = True) -> None:
         fn = self._new_file_name()
-        core.imwrite(os.path.join(config.images_dir(), fn), img)
+        imageio.imwrite(os.path.join(config.images_dir(), fn), img)
         self.s.images.append(config.ImageEntry(file=fn, name=name))
         config.save(self.s)
         self._refresh_tree(select=len(self.s.images) - 1)
@@ -432,7 +395,7 @@ class App:
             filetypes=[("이미지", "*.png *.jpg *.jpeg *.bmp"), ("모든 파일", "*.*")])
         for p in paths:
             try:
-                img = core.imread(p)
+                img = imageio.imread(p)
             except Exception as e:
                 messagebox.showerror(APP_TITLE, str(e))
                 continue
@@ -440,7 +403,7 @@ class App:
 
     def image_of(self, e: config.ImageEntry):
         if e.file not in self.cache:
-            self.cache[e.file] = core.imread(os.path.join(config.images_dir(), e.file))
+            self.cache[e.file] = imageio.imread(os.path.join(config.images_dir(), e.file))
         return self.cache[e.file]
 
     def _refresh_tree(self, select: int | None = None) -> None:
@@ -526,7 +489,7 @@ class App:
         e = self.s.images[i]
         old = e.file
         fn = self._new_file_name()
-        core.imwrite(os.path.join(config.images_dir(), fn), img)
+        imageio.imwrite(os.path.join(config.images_dir(), fn), img)
         e.file = fn
         config.save(self.s)
         self.cache.pop(old, None)
@@ -715,7 +678,7 @@ class App:
             if not path:
                 return
             try:
-                new = core.imread(path)
+                new = imageio.imread(path)
             except Exception as ex:
                 messagebox.showerror(APP_TITLE, str(ex), parent=dlg)
                 return
@@ -812,12 +775,12 @@ class App:
 
     def _test_once_run(self, targets) -> None:
         try:
-            with core.screen_grabber() as sct:
-                screen = core.grab(sct, self.s.region)
+            with capture.screen_grabber() as sct:
+                screen = capture.grab(sct, self.s.region)
             parts = []
             for e, img in targets:
-                n = len(core.find_all(screen, img, e.threshold))
-                best = core.best_score(screen, img)
+                n = len(matcher.find_all(screen, img, e.threshold))
+                best = matcher.best_score(screen, img)
                 parts.append(f"{e.name} {n}개 (가장 닮은 곳 {best * 100:.0f}%, 기준 {round(e.threshold * 100)}%)")
             self.log("찾아보기: " + ", ".join(parts))
         except Exception as ex:
@@ -920,7 +883,7 @@ class App:
 
 
 def main() -> None:
-    core.set_dpi_aware()
+    capture.set_dpi_aware()
     config.setup_logging()
     logging.info("시작 v%s", VERSION)
     root = tk.Tk()

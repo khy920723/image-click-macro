@@ -2,15 +2,16 @@
 
 시험 창이 범위 안에 표식 그림을 무작위 때에 띄우고, 띄운 시각(QPC)을 파일에 적는다.
 매크로 쪽은 앱과 같은 길(찍기 → 동시 찾기 → 쉬기)로 돌며 표식을 처음 찾은 시각을 적는다.
-예: python tools/bench_latency.py [세팅별 횟수]
+예: python tests/bench/bench_latency.py [세팅별 횟수]
 """
 import os, subprocess, sys, tempfile, time
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # 저장소 맨 위
+sys.path.insert(0, os.path.join(ROOT, "src"))
 import numpy as np  # noqa: E402
-from image_click_macro import config, core  # noqa: E402
-from image_click_macro.runner import Runner, Target  # noqa: E402
+from image_click_macro.backend import config, capture  # noqa: E402
+from image_click_macro.backend.runner import Runner, Target  # noqa: E402
 
-core.set_dpi_aware()
+capture.set_dpi_aware()
 N = int(sys.argv[1]) if len(sys.argv) > 1 else 25
 region = (100, 110, 590, 305)
 mark = np.zeros((60, 60, 3), np.uint8); mark[:] = (0, 140, 255); mark[15:45, 15:45] = (255, 255, 255)
@@ -35,7 +36,7 @@ try:
     for key in ["light", "balanced", "fast", "veryfast"]:
         p = config.PRESETS[key]
         r = Runner(region, [Target("m", mark, 0.9)], p["interval_ms"], 0, 1, 0, False)
-        cap = core.Capture(region)
+        cap = capture.Capture(region)
         seen = []; was = False
         start_lines = sum(1 for _ in open(log))
         while len(seen) < N:

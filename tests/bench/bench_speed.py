@@ -1,18 +1,19 @@
 """속도 세팅별 초당 살핌 횟수, CPU, 알아채기 최대 시간을 잰다(클릭 없음).
 
 움직이는 시험 창을 범위 위에 띄워(화면이 계속 바뀌게) 앱과 같은 길(찍기 → 동시 찾기 → 쉬기)로 돈다.
-예: python tools/bench_speed.py <이미지 폴더> [초]
+예: python tests/bench/bench_speed.py <이미지 폴더> [초]
 """
 import glob, os, subprocess, sys, time
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from image_click_macro import config, core  # noqa: E402
-from image_click_macro.runner import Runner, Target  # noqa: E402
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # 저장소 맨 위
+sys.path.insert(0, os.path.join(ROOT, "src"))
+from image_click_macro.backend import config, capture, imageio  # noqa: E402
+from image_click_macro.backend.runner import Runner, Target  # noqa: E402
 
-core.set_dpi_aware()
+capture.set_dpi_aware()
 folder = sys.argv[1]
 secs = float(sys.argv[2]) if len(sys.argv) > 2 else 8
 region = (100, 110, 590, 305)
-tmpls = [core.imread(p) for p in sorted(glob.glob(os.path.join(folder, "*.png")))]
+tmpls = [imageio.imread(p) for p in sorted(glob.glob(os.path.join(folder, "*.png")))]
 targets = [Target(f"t{i}", t, 0.9) for i, t in enumerate(tmpls)]
 ncpu = os.cpu_count()
 
@@ -32,7 +33,7 @@ try:
     for key in ["light", "balanced", "fast", "veryfast"]:
         p = config.PRESETS[key]
         r = Runner(region, targets, p["interval_ms"], 0, 1, 0, False)
-        cap = core.Capture(region)
+        cap = capture.Capture(region)
         n = 0; scan = 0.0; worst = 0.0
         w0, c0 = time.perf_counter(), time.process_time()
         while time.perf_counter() - w0 < secs:

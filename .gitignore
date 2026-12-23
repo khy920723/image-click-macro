@@ -1,4 +1,32 @@
+# 가상환경, 파이썬 캐시
 .venv/
 __pycache__/
-*.pyc
+*.py[cod]
 
+# 빌드 산출물(정상이면 저장소 밖 ..\builds\ 에 생기지만, 잘못 만들어져도 올라가지 않게)
+build/
+dist/
+builds/
+*.spec
+*.exe
+*.zip
+
+# 사용자 자료와 점검 자료(설정, 등록 이미지, 기록)
+appdata/
+settings.json
+*.log
+
+# 그림은 문서 그림만 넣는다(다른 프로그램 화면을 잘라 만든 그림이 올라가지 않게)
+*.png
+*.jpg
+*.jpeg
+*.bmp
+!docs/**/*.png
+game-images/
+
+# 편집기·OS·로컬 도구
+.vscode/
+.idea/
+.claude/
+Thumbs.db
+desktop.ini

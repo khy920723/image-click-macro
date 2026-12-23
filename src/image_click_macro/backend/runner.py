@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from . import core
+from . import capture, matcher, mouse
 
 
 @dataclass
@@ -72,16 +72,16 @@ class Runner:
     def _find_many(self, screen, small, items):
         """items=[(번호, Target)] 를 찾아 번호 순서대로 결과 목록을 돌려준다."""
         if self.pool is None or len(items) < 2:
-            return [core.find_all(screen, t.image, t.threshold, i, small_screen=small) for i, t in items]
-        futs = [self.pool.submit(core.find_all, screen, t.image, t.threshold, i, small) for i, t in items]
+            return [matcher.find_all(screen, t.image, t.threshold, i, small_screen=small) for i, t in items]
+        futs = [self.pool.submit(matcher.find_all, screen, t.image, t.threshold, i, small) for i, t in items]
         return [f.result() for f in futs]
 
-    def scan(self, sct) -> tuple[list[core.Hit], float, core.Hit | None]:
+    def scan(self, sct) -> tuple[list[matcher.Hit], float, matcher.Hit | None]:
         """클릭할 것(왼쪽 위부터 정렬)과, 멈춤 이미지가 보이면 그 하나를 돌려준다."""
         t0 = time.perf_counter()
         screen = sct.grab()
-        small = core._small(screen)
-        hits: list[core.Hit] = []
+        small = matcher._small(screen)
+        hits: list[matcher.Hit] = []
         stop_hit = None
         # 멈춤 이미지를 먼저 본다. 보이면 클릭할 것은 찾지 않는다.
         stops = [(i, t) for i, t in enumerate(self.targets) if t.action == "stop"]
@@ -93,12 +93,12 @@ class Runner:
             clicks = [(i, t) for i, t in enumerate(self.targets) if t.action != "stop"]
             for found in self._find_many(screen, small, clicks):
                 hits.extend(found)
-        return core.order_hits(hits), (time.perf_counter() - t0) * 1000, stop_hit
+        return matcher.order_hits(hits), (time.perf_counter() - t0) * 1000, stop_hit
 
-    def _filter_spots(self, hits: list[core.Hit]) -> list[core.Hit]:
+    def _filter_spots(self, hits: list[matcher.Hit]) -> list[matcher.Hit]:
         """같은 자리 클릭 횟수를 채운 자리는 빼고 누를 것만 돌려준다. 이번에 안 보인 자리는 기록에서 지운다."""
         kept: list[list[int]] = []
-        todo: list[core.Hit] = []
+        todo: list[matcher.Hit] = []
         self._pending = {}
         for h in hits:
             t = self.targets[h.index]
@@ -125,7 +125,7 @@ class Runner:
         self.spots = kept
         return todo
 
-    def _undo_unclicked(self, todo: list[core.Hit], done: list[core.Hit]) -> None:
+    def _undo_unclicked(self, todo: list[matcher.Hit], done: list[matcher.Hit]) -> None:
         """이번 바퀴에 누르지 못한 것(연타·멈춤으로 끊김)은 센 것을 되돌려 다음 바퀴에 누르게 한다."""
         done_ids = {id(h) for h in done}
         for h in todo:
@@ -133,24 +133,24 @@ class Runner:
                 self._pending[id(h)][4] -= 1
         self._pending.clear()
 
-    def _check_stop(self, sct) -> core.Hit | None:
+    def _check_stop(self, sct) -> matcher.Hit | None:
         """멈춤 이미지만 살핀다(연타 중에 쓴다)."""
         stops = [(i, t) for i, t in enumerate(self.targets) if t.action == "stop"]
         if not stops:
             return None
         screen = sct.grab()
-        small = core._small(screen)
+        small = matcher._small(screen)
         for found in self._find_many(screen, small, stops):
             if found:
                 return found[0]
         return None
 
     def _click_once(self, x: int, y: int) -> None:
-        core.click(x, y, self.move_wait_ms, self.hold_ms)
+        mouse.click(x, y, self.move_wait_ms, self.hold_ms)
         if self.gap:
-            core.precise_sleep(self.gap)
+            mouse.precise_sleep(self.gap)
 
-    def _burst_exclusive(self, sct, x: int, y: int, t: Target, round_no: int) -> core.Hit | None:
+    def _burst_exclusive(self, sct, x: int, y: int, t: Target, round_no: int) -> matcher.Hit | None:
         """고정 자리만 정한 시간 동안 연타한다. 멈춤 이미지가 보이면 그 Hit 를 돌려준다."""
         end = time.perf_counter() + max(0.0, t.fixed_seconds)
         next_check = time.perf_counter() + BURST_STOP_CHECK
@@ -193,7 +193,7 @@ class Runner:
         round_no = 0
         t_begin = time.perf_counter()
         try:
-            sct = core.Capture(self.region)
+            sct = capture.Capture(self.region)
             try:
                 while not self.stop_event.is_set():
                     round_no += 1
@@ -205,9 +205,9 @@ class Runner:
                         break
                     todo = self._filter_spots(hits)
                     clicked = 0
-                    done: list[core.Hit] = []
+                    done: list[matcher.Hit] = []
                     if todo or self.bursts:
-                        saved = core.cursor_pos()
+                        saved = mouse.cursor_pos()
                         for k, h in enumerate(todo):
                             if self.stop_event.is_set():
                                 break
@@ -225,8 +225,8 @@ class Runner:
                                 logging.info("round %d: 위치 고정 연타(함께 누름) 시작 '%s' at (%d, %d) %.1f초",
                                              round_no, t.name, x, y, t.fixed_seconds)
                             if k and self.gap:
-                                core.precise_sleep(self.gap)
-                            core.click(x, y, self.move_wait_ms, self.hold_ms)
+                                mouse.precise_sleep(self.gap)
+                            mouse.click(x, y, self.move_wait_ms, self.hold_ms)
                             done.append(h)
                             clicked += 1
                             if t.fixed_mode == "count":
@@ -235,13 +235,13 @@ class Runner:
                                     if self.stop_event.is_set():
                                         break
                                     if self.gap:
-                                        core.precise_sleep(self.gap)
-                                    core.click(x, y, self.move_wait_ms, self.hold_ms)
+                                        mouse.precise_sleep(self.gap)
+                                    mouse.click(x, y, self.move_wait_ms, self.hold_ms)
                                     clicked += 1
                         self._undo_unclicked(todo, done)
                         clicked += self._run_bursts()
                         if self.restore_cursor:
-                            core.move_to(*saved)
+                            mouse.move_to(*saved)
                         if done:
                             logging.info("round %d: found %d clicked %d scan %.0fms at %s", round_no, len(hits),
                                          clicked, scan_ms,

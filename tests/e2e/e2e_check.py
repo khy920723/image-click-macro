@@ -1,12 +1,11 @@
 """실제 클릭 점검: 대상 창을 띄우고, 매크로를 켜서 F8 로 시작/멈춤 한 뒤, 눌린 순서와 씹힘을 본다.
 
-사용: python tools/e2e_check.py <매크로 실행 명령...>
-예:   python tools/e2e_check.py dist/image-click-macro/image-click-macro.exe
-      python tools/e2e_check.py .venv/Scripts/python.exe main.py
+사용: python tests/e2e/e2e_check.py <매크로 실행 명령...>
+예:   python tests/e2e/e2e_check.py ../builds/dist/image-click-macro/image-click-macro.exe
+      python tests/e2e/e2e_check.py .venv/Scripts/python.exe src/main.py
 환경 변수 CHECK_DIR: 점검 자료 폴더(그 안의 appdata 를 매크로의 LOCALAPPDATA 로 쓴다).
 """
 import ctypes
-import ctypes.wintypes as wt
 import json
 import os
 import shutil
@@ -14,14 +13,14 @@ import subprocess
 import sys
 import time
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from image_click_macro import core  # noqa: E402
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # 저장소 맨 위
+sys.path.insert(0, os.path.join(ROOT, "src"))
+from image_click_macro.backend import capture, imageio  # noqa: E402
 
-core.set_dpi_aware()
-import mss  # noqa: E402
+capture.set_dpi_aware()
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CHECK = os.environ.get("CHECK_DIR") or os.path.join(HERE, "..", "..", "builds", "e2e")
+CHECK = os.environ.get("CHECK_DIR") or os.path.join(ROOT, "..", "builds", "e2e")   # 저장소 밖
 CHECK = os.path.abspath(CHECK)
 APPDATA = os.path.join(CHECK, "appdata")
 DATA = os.path.join(APPDATA, "image-click-macro")
@@ -52,14 +51,14 @@ def main():
     time.sleep(0.3)
     info = json.load(open(info_p, encoding="utf-8"))
     cx, cy, cw, ch = info["canvas"]
-    with core.screen_grabber() as sct:
-        shot = core.grab(sct, (cx, cy, cw, ch))
+    with capture.screen_grabber() as sct:
+        shot = capture.grab(sct, (cx, cy, cw, ch))
     files = {}
     for x, y, w, h, k in info["marks"]:
         if k in files:
             continue
         fn = f"mark_{k}.png"
-        core.imwrite(os.path.join(DATA, "images", fn), shot[y - cy:y - cy + h, x - cx:x - cx + w])
+        imageio.imwrite(os.path.join(DATA, "images", fn), shot[y - cy:y - cy + h, x - cx:x - cx + w])
         files[k] = fn
     settings = {
         "region": [cx - 10, cy - 10, cw + 20, ch + 20],
