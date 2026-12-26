@@ -2,6 +2,8 @@
 
 모든 명령은 저장소 맨 위에서 가상환경 파이썬(`.\.venv\Scripts\python.exe`)으로 돌립니다.
 
+git worktree에는 `.venv`가 없으니 본 저장소의 `.venv\Scripts\python.exe`를 전체 경로로 씁니다. `e2e_check.py`의 점검 자료는 worktree에서 돌려도 본 저장소 옆 `builds\e2e`에 생기니, 팀마다 나누려면 `CHECK_DIR`을 줍니다.
+
 | 폴더 | 무엇을 보나 | 화면·마우스 | 걸리는 시간 |
 |---|---|---|---|
 | `unit/` | 엔진 규칙(찾기, 순서, 같은 자리, 위치 고정, 설정 옮기기·세팅) | 안 씀 | 1초 안쪽 |
@@ -35,7 +37,7 @@
 
 | 변수 | 뜻 | 기본 |
 |---|---|---|
-| `CHECK_DIR` | 점검 자료 폴더(그 안의 `appdata`를 `LOCALAPPDATA`로 씀) | `<저장소>\..\builds\e2e` |
+| `CHECK_DIR` | 점검 자료 폴더(그 안의 `appdata`를 `LOCALAPPDATA`로 씀) | `<본 저장소>\..\builds\e2e`(worktree에서도 같음) |
 | `BOOT_SEC` / `RUN_SEC` | 앱이 뜨기를 기다리는 초 / F8 사이 초 | 4 / 3 |
 | `GAP` `HOLD` `MOVE` | 누르기 사이·누르고 있는 시간·옮긴 뒤 기다림(ms) | 30 / 40 / 10 |
 | `PRESET` | `custom` `light` `balanced` `fast` `veryfast` | `custom` |

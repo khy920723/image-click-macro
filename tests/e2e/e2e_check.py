@@ -4,6 +4,7 @@
 예:   python tests/e2e/e2e_check.py ../builds/dist/image-click-macro/image-click-macro.exe
       python tests/e2e/e2e_check.py .venv/Scripts/python.exe src/main.py
 환경 변수 CHECK_DIR: 점검 자료 폴더(그 안의 appdata 를 매크로의 LOCALAPPDATA 로 쓴다).
+  기본은 <본 저장소>/../builds/e2e. git worktree 에서 돌려도 본 저장소 옆을 쓴다.
 """
 import ctypes
 import json
@@ -20,7 +21,21 @@ from image_click_macro.backend import capture, imageio  # noqa: E402
 capture.set_dpi_aware()
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CHECK = os.environ.get("CHECK_DIR") or os.path.join(ROOT, "..", "builds", "e2e")   # 저장소 밖
+
+
+def main_repo_root():
+    """본 저장소 맨 위. git worktree 에서 돌려도 .git 공용 폴더의 부모를 돌려준다(git 이 없으면 ROOT)."""
+    try:
+        common = subprocess.run(
+            ["git", "-C", ROOT, "rev-parse", "--path-format=absolute", "--git-common-dir"],
+            capture_output=True, text=True, timeout=10).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        common = ""
+    return os.path.dirname(os.path.abspath(common)) if common else ROOT
+
+
+# 저장소 밖. worktree 에서 돌려도 본 저장소 옆 builds\e2e
+CHECK = os.environ.get("CHECK_DIR") or os.path.join(main_repo_root(), "..", "builds", "e2e")
 CHECK = os.path.abspath(CHECK)
 APPDATA = os.path.join(CHECK, "appdata")
 DATA = os.path.join(APPDATA, "image-click-macro")

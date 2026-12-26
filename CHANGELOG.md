@@ -8,6 +8,8 @@
   - 엔진 파일 하나(`core.py`)를 찍기(`capture`), 찾기(`matcher`), 마우스(`mouse`), 이미지 파일(`imageio`)로 나눴습니다.
 - 엔진 단위 시험 20개를 더했습니다. 찾기, 순서, 같은 자리, 위치 고정, 설정 옮기기를 봅니다.
 - README, 요구사항, 사양서, 결정 기록, 화면 안내, 사용 안내, 빌드·출시 안내를 새로 썼습니다.
+- 빌드(`release/build.ps1`)와 실제 클릭 점검(`tests/e2e/e2e_check.py`)을 git worktree에서도 돌릴 수 있게 했습니다.
+  - worktree에서 돌려도 본 저장소의 `.venv`와 본 저장소 옆 `builds\`를 씁니다. `build.ps1`에 `-Venv`, `-OutDir`, `-ShowPaths`를 더했습니다.
 - 앱의 동작은 바뀌지 않았습니다.
 
 ## v0.2.2 — 2026-12-23
