@@ -83,7 +83,7 @@ def load() -> Settings:
     return s
 
 
-# 고정 세팅(속도). 실측: tools/bench_speed.py·bench_latency.py, 12 논리 코어 PC, 범위 590×305, 이미지 4개(동시 찾기),
+# 고정 세팅(속도). 실측: tests/bench/bench_speed.py·bench_latency.py, 12 논리 코어 PC, 범위 590×305, 이미지 4개(동시 찾기),
 # 2026-12-23(v0.2.2). 알아채기 = 표식이 나타난 뒤 처음 찾기까지.
 #   가벼움  간격 150ms → 초당 5.8번, CPU 한 코어의 18%(전체 1.5%), 알아채기 평균 104ms(최대 181)
 #   균형    간격  30ms → 초당 19번,  CPU 48%(전체 4.0%),  평균 37ms(최대 59)

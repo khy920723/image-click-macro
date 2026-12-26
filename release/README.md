@@ -31,7 +31,7 @@ exe와 zip은 저장소에 넣지 않습니다(`.gitignore`). 지금은 GitHub R
 
 ## 점검 목록
 
-- [ ] 단위 시험 통과: `python -m unittest discover -s tests\unit -t .`
+- [ ] 단위 시험 통과: `.\.venv\Scripts\python.exe -m unittest discover -s tests\unit -t .`
 - [ ] exe로 실제 클릭 점검 통과(`order_ok: true`, `down == up`, `missed_marks: 0`). 아래 조합으로 봅니다.
   - [ ] 기본: `SAME=0`
   - [ ] 멈춤 이미지: `STOP_B=1` → 누름 0, 기록에 "보여서 매크로를 멈췄습니다"

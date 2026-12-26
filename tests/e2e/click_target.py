@@ -1,6 +1,6 @@
 """점검용 클릭 대상 창. 표식 9개(두 종류)를 그리고, 눌림·뗌을 파일에 적는다.
 
-사용: python tools/click_target.py <기록 폴더>
+사용: python tests/e2e/click_target.py <기록 폴더>
 - <기록 폴더>/target_info.json : 창 위치와 표식 위치(화면 좌표)
 - <기록 폴더>/target_clicks.log : "시각 down|up 표식번호" 한 줄씩
 """

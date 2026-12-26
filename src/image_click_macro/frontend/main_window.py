@@ -593,7 +593,7 @@ class App:
         ttk.Label(how, text="연타할 시간").grid(row=5, column=0, sticky="e", pady=3)
         mf = ttk.Frame(how)
         mf.grid(row=5, column=1, sticky="w", pady=3)
-        sp_fsec = ttk.Spinbox(mf, from_=0.5, to=600, increment=0.5, width=5, textvariable=v_fsec)
+        sp_fsec = ttk.Spinbox(mf, from_=0.1, to=600, increment=0.5, width=5, textvariable=v_fsec)
         sp_fsec.pack(side="left")
         ttk.Label(mf, text="초").pack(side="left", padx=(3, 0))
         ttk.Label(how, text="연타하는 동안").grid(row=6, column=0, sticky="e", pady=3)

@@ -54,7 +54,7 @@ try:
             prev = [s for s in shown if s <= t]
             if prev:
                 lat.append((t - prev[-1]) * 1000)
-        lat = sorted(lat)[1:]   # 첫 번은 재기 시작 전에 떠 있던 것일 수 있어 뺀다
+        lat = sorted(lat[1:])   # 첫 번은 재기 시작 전에 떠 있던 것일 수 있어 뺀다
         print(f"{key:9s}: 평균 {sum(lat) / len(lat):5.1f}ms, 가운데 {lat[len(lat) // 2]:5.1f}ms, "
               f"최대 {lat[-1]:5.1f}ms")
 finally:
