@@ -40,6 +40,7 @@ image-click-macro/
 ├─ CHANGELOG.md            판별 변경 기록
 ├─ CLAUDE.md               저장소 작업 규칙(사람·Claude Code 공통)
 ├─ requirements.txt        파이썬 패키지(버전 고정)
+├─ .claude/skills/         되풀이 일 순서(Claude Code 스킬): 실제 클릭 점검, 공개 저장소 올리기 전 확인
 ├─ docs/
 │  ├─ planning/            기획
 │  │  ├─ requirements.md   요구사항: 사용자가 요청한 것과 정한 것(날짜별)

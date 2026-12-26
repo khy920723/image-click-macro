@@ -27,6 +27,7 @@ game-images/
 # 편집기·OS·로컬 도구
 .vscode/
 .idea/
-.claude/
+.claude/*
+!.claude/skills/
 Thumbs.db
 desktop.ini
