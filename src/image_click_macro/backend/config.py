@@ -8,6 +8,7 @@ from dataclasses import asdict, dataclass, field
 from logging.handlers import RotatingFileHandler
 
 APP_NAME = "image-click-macro"
+THEMES = ("auto", "light", "dark")   # 화면 밝기: Windows 설정 따라 / 밝게 / 어둡게
 
 
 def data_dir() -> str:
@@ -47,6 +48,7 @@ class Settings:
     restore_cursor: bool = True
     same_spot_clicks: int = 1  # (v0.1.2~0.1.3의 전체 설정. 지금은 이미지마다 둔다. 옛 설정을 옮길 때만 쓴다)
     images: list = field(default_factory=list)   # ImageEntry 목록
+    theme: str = "auto"       # 화면 밝기: THEMES 참고
 
     def entries(self) -> list[ImageEntry]:
         return [e if isinstance(e, ImageEntry) else ImageEntry(**e) for e in self.images]
@@ -79,6 +81,8 @@ def load() -> Settings:
             s = Settings()
     if s.speed_preset not in PRESETS:
         s.speed_preset = "custom"
+    if s.theme not in THEMES:
+        s.theme = "auto"
     apply_preset(s)
     return s
 

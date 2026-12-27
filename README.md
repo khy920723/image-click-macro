@@ -17,6 +17,7 @@
 - **속도 세팅:** 직접 입력 / 가벼움 / 균형 / 빠름 / 매우 빠름. 실측값은 [사양서](docs/planning/spec.md#7-속도-세팅-r15-r16)에 있습니다.
 - 화면 배율(125% 등)에서도 좌표가 맞습니다.
 - 클릭이 씹히지 않도록 누르고 있는 시간을 둡니다.
+- 밝게·어둡게 화면(Windows 설정을 따르거나 직접 고름). 화면 테마는 [sv-ttk](https://github.com/rdbende/Sun-Valley-ttk-theme)(MIT)입니다.
 
 ## 빠른 시작
 
@@ -56,7 +57,8 @@ image-click-macro/
 │     ├─ __init__.py       판 번호(__version__)
 │     ├─ frontend/         프론트엔드: tkinter 화면
 │     │  ├─ main_window.py 본 창, 이미지 설정 창, 고급 설정 창, 범위·자르기 덮개
-│     │  └─ widgets.py     그림 변환, 마우스 설명 풍선
+│     │  ├─ theme.py       색·글꼴·여백·상태색(밝게/어둡게), 아이콘
+│     │  └─ widgets.py     그림 변환, 마우스 설명 풍선, 알림·이름 입력 창
 │     └─ backend/          백엔드: 화면과 무관한 엔진
 │        ├─ capture.py     화면 배율(DPI) 맞추기, 화면 영역 찍기
 │        ├─ matcher.py     이미지 찾기(OpenCV), 누를 순서 정하기

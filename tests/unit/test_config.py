@@ -55,6 +55,18 @@ class ConfigTest(unittest.TestCase):
         for k, v in config.PRESETS["light"].items():
             self.assertEqual(getattr(s, k), v)
 
+    def test_theme_defaults_to_auto_for_old_and_unknown(self):
+        self.write({"region": [1, 2, 3, 4]})          # theme 키가 없는 옛 설정
+        self.assertEqual(config.load().theme, "auto")
+        self.write({"theme": "blue"})
+        self.assertEqual(config.load().theme, "auto")
+
+    def test_theme_round_trip(self):
+        s = config.load()
+        s.theme = "dark"
+        config.save(s)
+        self.assertEqual(config.load().theme, "dark")
+
     def test_unknown_preset_becomes_custom(self):
         self.write({"speed_preset": "turbo", "interval_ms": 77})
         s = config.load()

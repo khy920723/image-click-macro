@@ -44,8 +44,13 @@ if (-not (Test-Path $pyinstaller)) { throw "pyinstaller 를 찾지 못했습니�
 
 Set-Location $root
 & $pyinstaller --noconfirm --clean --windowed --onedir --name image-click-macro `
-    --paths src --distpath "$out\dist" --workpath "$out\work" --specpath $out src\main.py
+    --collect-data sv_ttk --paths src --distpath "$out\dist" --workpath "$out\work" --specpath $out src\main.py
 if ($LASTEXITCODE -ne 0) { throw "pyinstaller 가 실패했습니다(종료 코드 $LASTEXITCODE)" }
 # 동영상 기능은 쓰지 않으므로 OpenCV 의 ffmpeg 라이브러리(약 40MB)를 뺀다.
 Get-ChildItem "$out\dist\image-click-macro\_internal\cv2" -Filter 'opencv_videoio_ffmpeg*.dll' | Remove-Item
+# sv-ttk(MIT) 고지를 배포 폴더에 함께 둔다(원문 그대로).
+$license = Get-ChildItem (Join-Path $Venv 'Lib\site-packages\sv_ttk-*.dist-info\licenses\LICENSE') | Select-Object -First 1
+if (-not $license) { throw "sv-ttk 라이선스 파일을 찾지 못했습니다" }
+New-Item -ItemType Directory -Force "$out\dist\image-click-macro\licenses" | Out-Null
+Copy-Item $license.FullName "$out\dist\image-click-macro\licenses\sv-ttk-LICENSE.txt"
 Write-Host "빌드 끝: $out\dist\image-click-macro"
