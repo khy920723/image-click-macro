@@ -2,7 +2,7 @@
 
 판 번호는 `src/image_click_macro/__init__.py`의 `__version__` 하나에서 정합니다.
 
-## [미출시]
+## [0.3.0] - 2026-12-27
 
 - 저장소를 작업 구분별 폴더로 나눴습니다: `docs/`(기획·화면 설계·사용 안내), `src/`(frontend·backend), `tests/`(unit·e2e·bench), `release/`.
   - 엔진 파일 하나(`core.py`)를 찍기(`capture`), 찾기(`matcher`), 마우스(`mouse`), 이미지 파일(`imageio`)로 나눴습니다.
