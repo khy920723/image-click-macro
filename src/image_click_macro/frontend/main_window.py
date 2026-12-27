@@ -64,7 +64,7 @@ class App:
         self.status = ("idle", "멈춰 있어요")   # (theme.STATUS_ICONS 의 상태, 글)
         self.log_lines: deque = deque(maxlen=200)
         self.log_open = False
-        self.log_grow = 0             # 기록을 펼치며 창을 늘린 높이
+        self.section_grow = 0         # 숫자·기록을 펼치며 창을 늘린 높이
         self.numbers_open = False
 
         # 화면을 다시 만들어도(밝기 바꿈) 남아야 하는 값
@@ -146,8 +146,10 @@ class App:
         self.btn_numbers.configure(text="숫자 접기" if self.numbers_open else "숫자로 고치기")
 
     def toggle_numbers(self) -> None:
+        before = self._window_height()
         self.numbers_open = not self.numbers_open
         self._show_numbers()
+        self._resize_for_sections(before)
 
     def _update_region_text(self) -> None:
         try:
@@ -183,11 +185,16 @@ class App:
         side.pack(side="right", fill="y", padx=(GAP, 0))
         cols = ("use", "name", "act", "thr", "how", "last")
         self.tree = ttk.Treeview(body, columns=cols, show="headings", height=4, selectmode="browse")
-        for col, t, w in zip(cols, ["켜짐", "이름", "찾으면", "닮음 기준", "누르는 방식", "찾은 수"],
-                             [52, 120, 60, 76, 220, 60]):
+        # 열 너비는 배율에 따라 커지는 글꼴로 잰다. (열, 제목, 들어갈 가장 긴 글)
+        body_font = tkfont.Font(root=self.root, font=theme.BODY)
+        head_font = tkfont.Font(root=self.root, font=theme.SMALL)
+        for col, t, sample in zip(cols, ["켜짐", "이름", "찾으면", "닮음 기준", "누르는 방식", "찾은 수"],
+                                  ["켜짐", "확인 버튼(끝나면 멈춤)", "누르기", "100%", "찾은 자리를 3초 연타", "9999"]):
+            w = max(head_font.measure(t), body_font.measure(sample)) + 20
             anchor = "w" if col in ("name", "how") else "center"
             self.tree.heading(col, text=t, anchor=anchor)
-            self.tree.column(col, width=w, minwidth=w // 2, anchor=anchor, stretch=col in ("name", "how"))
+            self.tree.column(col, width=w, minwidth=w // 2 if col == "how" else w, anchor=anchor,
+                             stretch=col in ("name", "how"))
         self.tree.tag_configure("off", foreground=self.pal.off)
         self.tree.tag_configure("stop", foreground=self.pal.warn)
         self.tree.pack(side="left", fill="both", expand=True)
@@ -206,12 +213,13 @@ class App:
             b.pack(side="bottom", fill="x", pady=pady)
             Tip(b, tip)
             self.sel_buttons.insert(0, b)     # [설정 바꾸기, 잠시 끄기, 삭제]
+        # 이름 글을 그림 칸보다 먼저 놓는다(창이 낮으면 그림 칸이 먼저 줄어들고 이름은 남는다)
+        ttk.Label(side, textvariable=self.v_pvinfo, style="Sub.TLabel", justify="center", anchor="center",
+                  wraplength=max(144, head_font.measure("확인 버튼 · 100×100") + 8)).pack(side="bottom", fill="x", pady=2)
         box = thumbnail_box(side, 144, 80)      # 그림 크기에 따라 창이 늘었다 줄었다 하지 않게
         box.pack()
         self.preview = tk.Label(box, bg=self.pal.bg, fg=self.pal.sub, font=theme.SMALL)
         self.preview.pack(fill="both", expand=True)
-        ttk.Label(side, textvariable=self.v_pvinfo, style="Sub.TLabel", justify="center", anchor="center",
-                  wraplength=144).pack(fill="x", pady=2)
         self._show_preview(None)
 
     def _build_start(self, main) -> None:
@@ -281,7 +289,7 @@ class App:
         pf = card(frm)
         pf.pack(fill="x")
         card_header(pf, "세팅 고르기")
-        grid = ttk.Frame(pf)
+        preset_grid = grid = ttk.Frame(pf)
         grid.pack(fill="x", pady=(4, 0))
         presets = [("custom", "직접 입력", "아래 값을 직접 정해요."),
                    ("light", "가벼움", "컴퓨터를 가장 적게 써요. 1초에 약 6번, 알아채기 평균 0.1초(최대 0.2초)"),
@@ -373,6 +381,20 @@ class App:
         dlg.bind("<Return>", lambda e: ok())
         dlg.bind("<Escape>", lambda e: cancel())
         dlg.protocol("WM_DELETE_WINDOW", cancel)
+        dlg.update_idletasks()
+        if dlg.winfo_reqheight() > dlg.winfo_screenheight() - 80:
+            # 화면이 낮으면(배율 150% 등) 세팅을 두 줄로 놓고, 고른 세팅의 설명만 보인다
+            for child in preset_grid.winfo_children():
+                child.destroy()
+            descs = {key: desc for key, _, desc in presets}
+            v_desc = tk.StringVar(dlg, descs.get(self.v_preset.get(), ""))
+            for i, (key, name, _) in enumerate(presets):
+                ttk.Radiobutton(preset_grid, text=name, value=key, variable=self.v_preset).grid(
+                    row=i // 3, column=i % 3, sticky="w", padx=(0, PAD))
+            ttk.Label(preset_grid, textvariable=v_desc, style="Sub.TLabel").grid(
+                row=2, column=0, columnspan=3, sticky="w")
+            desc_id = self.v_preset.trace_add("write", lambda *_: v_desc.set(descs.get(self.v_preset.get(), "")))
+            dlg.bind("<Destroy>", lambda e: e.widget is dlg and self.v_preset.trace_remove("write", desc_id))
         self._place_dialog(dlg)
         dlg.grab_set()
 
@@ -450,22 +472,36 @@ class App:
         self._update_log_summary()
 
     def toggle_log(self) -> None:
-        self.root.update_idletasks()
-        before = self.root.winfo_height()
+        before = self._window_height()
         self.log_open = not self.log_open
         self._show_log()
+        self._resize_for_sections(before)
+
+    def _window_height(self) -> int:
+        self.root.update_idletasks()
+        return self.root.winfo_height()
+
+    def _resize_for_sections(self, before: int) -> None:
+        """펼친 것(범위 숫자·진행 기록)의 높이만큼 창을 늘리고, 접으면 되돌린다. 화면 높이까지만 늘린다."""
         self.root.update_idletasks()
         m = re.match(r"(\d+)x\d+\+(-?\d+)\+(-?\d+)", self.root.geometry())
         if self.root.state() != "normal" or not m:
             return
         w, x, y = (int(v) for v in m.groups())
         limit = self.root.winfo_screenheight() - 80          # 제목 줄과 작업 표시줄 몫
-        if self.log_open:
-            height = min(before + self.log_body.winfo_reqheight() + 4, max(before, limit))
-            self.log_grow = height - before
-        else:
-            height = before - self.log_grow
-            self.log_grow = 0
+        base = before - self.section_grow
+        for lines in (4, 2):          # 화면에 다 안 들어가면 기록 칸을 두 줄로 줄인다
+            self.logbox.configure(height=lines)
+            self.root.update_idletasks()
+            extra = 0
+            if self.numbers_open:
+                extra += self.f_numbers.winfo_reqheight() + GAP
+            if self.log_open:
+                extra += self.log_body.winfo_reqheight() + 4
+            if base + extra <= limit:
+                break
+        height = min(base + extra, max(base, limit))
+        self.section_grow = height - base
         y = max(0, min(y, limit - height))
         self.root.geometry(f"{w}x{height}+{x}+{y}")
 
@@ -1115,6 +1151,8 @@ def main() -> None:
     logging.info("시작 v%s", VERSION)
     root = tk.Tk()
     app = App(root)
-    root.minsize(720, 540)
+    root.update_idletasks()
+    # 목록 열이 잘리는 너비까지는 줄지 않게
+    root.minsize(max(720, min(root.winfo_reqwidth(), root.winfo_screenwidth() - 16)), 540)
     root.after(100, app.fit_to_screen)
     root.mainloop()

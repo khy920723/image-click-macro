@@ -131,8 +131,10 @@ def dark_titlebar(win: tk.Misc, dark: bool) -> None:
         # 떠 있는 창의 제목 줄을 바로 다시 그리게 한다(Windows 10 은 활성 표시를 다시 그려야 바뀐다).
         user32 = ctypes.windll.user32
         active = user32.GetForegroundWindow() == hwnd
-        user32.SendMessageW(hwnd, 0x0086, 0, 0)          # WM_NCACTIVATE
+        user32.SendMessageW(hwnd, 0x0086, int(not active), 0)   # WM_NCACTIVATE: 반대로 했다가 되돌린다
         user32.SendMessageW(hwnd, 0x0086, int(active), 0)
+        # SWP_NOSIZE|NOMOVE|NOZORDER|NOACTIVATE|FRAMECHANGED. 이것까지 해야 앞에 없는 창도 하얗게 남지 않는다.
+        user32.SetWindowPos(hwnd, 0, 0, 0, 0, 0, 0x0037)
     except Exception:
         logging.info("창 제목 줄 밝기를 바꾸지 못함", exc_info=True)
 
